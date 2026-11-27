@@ -71,7 +71,7 @@ export const createContestSchema = z.object({
       message: "ChainId must be 8453 (Base) or 84532 (Base Sepolia)",
     }),
   address: ethAddress.optional(),
-  /** Factory `createContest` tx. Client may send this as `transactionId`. Required for paid contests. */
+  /** Factory `createContest` tx. Client may send this as `transactionId`. Pair with `address`, or omit both to prepare a user operation. */
   transactionHash: z.string().regex(TX_HASH_REGEX, "Invalid transaction hash").optional(),
   transactionId: z.string().regex(TX_HASH_REGEX, "Invalid transaction hash").optional(),
   status: z.enum(["OPEN", "ACTIVE", "LOCKED", "SETTLED", "CANCELLED", "CLOSED"]).default("OPEN"),
@@ -102,14 +102,17 @@ export const createContestSchema = z.object({
       return;
     }
 
-    if (!data.address) {
+    const hasAddress = Boolean(data.address);
+    const hasTx = Boolean(tx);
+    if (hasAddress === hasTx) return;
+    if (!hasAddress) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "address is required for paid contests",
         path: ["address"],
       });
     }
-    if (!tx) {
+    if (!hasTx) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "transactionHash is required",

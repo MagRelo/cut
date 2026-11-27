@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useChainId } from "wagmi";
 import { decodeEventLog } from "viem";
 
-import { type Contest, type CreateContestInput } from "../types/contest";
+import { type CreateContestInput } from "../types/contest";
 import { useCreateContest as useCreateContestMutation } from "./useContestMutations";
 import { useChainCreateContest } from "../chain/verbs";
 import type { BatchTransactionStatusData } from "../chain/transaction";
@@ -22,7 +22,7 @@ export function getCreateContestStatusMessage(
 }
 
 interface UseCreateContestSubmissionOptions {
-  onContestCreated?: (contest: Contest) => void;
+  onContestCreated?: (contest: { id: string; address: string | null }) => void;
   maxReferralNetworkBps?: number;
 }
 
@@ -95,10 +95,10 @@ export function useCreateContestSubmission(options?: UseCreateContestSubmissionO
             address: contestAddress,
           },
           {
-            onSuccess: (contest) => {
+            onSuccess: (created) => {
               pendingContestForApiRef.current = null;
               setLoading(false);
-              options?.onContestCreated?.(contest);
+              options?.onContestCreated?.({ id: created.contestId, address: created.address });
             },
             onError: (err) => {
               console.error("Error creating contest in backend:", err);
@@ -141,9 +141,9 @@ export function useCreateContestSubmission(options?: UseCreateContestSubmissionO
           transactionId: undefined,
         },
         {
-          onSuccess: (contest) => {
+          onSuccess: (created) => {
             setLoading(false);
-            options?.onContestCreated?.(contest);
+            options?.onContestCreated?.({ id: created.contestId, address: created.address });
           },
           onError: (err) => {
             console.error("Error creating contest in backend:", err);

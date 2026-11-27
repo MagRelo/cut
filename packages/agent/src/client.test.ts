@@ -116,16 +116,72 @@ describe("createCutAgent", () => {
     });
 
     expect(requests).toHaveLength(3);
-    expect(new URL(requests[1]?.url ?? "").pathname).toBe("/api/contests/contest-1/entries");
-    const firstBody = JSON.parse(await requests[1]!.text()) as { authorizationSignature?: string };
+    expect(new URL(requests[0]?.url ?? "").pathname).toBe("/api/contests/contest-1/entries");
+    expect(new URL(requests[1]?.url ?? "").pathname).toBe("/api/contests/contest-1");
+    const firstBody = JSON.parse(await requests[0]!.text()) as { authorizationSignature?: string };
     const secondBody = JSON.parse(await requests[2]!.text()) as {
       userOp: typeof USER_OP;
       authorizationSignature: string;
     };
     expect(firstBody.authorizationSignature).toBeUndefined();
     expect(secondBody.userOp.callData).toBe(prepared.userOp.callData);
-    expect(requests[1]?.headers.get("x-cut-nonce")).not.toBe(requests[2]?.headers.get("x-cut-nonce"));
+    expect(requests[0]?.headers.get("x-cut-nonce")).not.toBe(requests[2]?.headers.get("x-cut-nonce"));
     expect(verifyPayload(publicKey, prepared.authorization, secondBody.authorizationSignature)).toBe(true);
+  });
+
+  it("stores a free contest entry without reading the contest or signing", async () => {
+    const requests: Request[] = [];
+    const agent = createCutAgent({
+      privateKey: generateDelegateKey().privateKey,
+      smartWallet: SMART_WALLET,
+      fetch: async (request) => {
+        requests.push(request.clone());
+        return json({ ok: true, lineupId: "lineup-1" });
+      },
+    });
+
+    await expect(agent.join({ contestId: "contest-1", lineupId: "lineup-1" })).resolves.toEqual({
+      ok: true,
+      lineupId: "lineup-1",
+    });
+    await expect(agent.leave({ contestId: "contest-1", lineupId: "lineup-1" })).resolves.toEqual({
+      ok: true,
+      lineupId: "lineup-1",
+    });
+
+    expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
+      "POST /api/contests/contest-1/entries",
+      "DELETE /api/contests/contest-1/entries/lineup-1",
+    ]);
+    expect(JSON.parse(await requests[0]!.text())).toEqual({ lineupId: "lineup-1" });
+    expect(requests[0]?.headers.get("x-cut-signature")).toBeTruthy();
+  });
+
+  it("refuses to sign a user operation for a contest with no address", async () => {
+    const requests: Request[] = [];
+    const agent = createCutAgent({
+      privateKey: generateDelegateKey().privateKey,
+      smartWallet: SMART_WALLET,
+      fetch: async (request) => {
+        requests.push(request.clone());
+        const url = new URL(request.url);
+        if (url.pathname === "/api/contests/contest-1") {
+          return json({ address: null, rules: { primaryDeposit: 0 } });
+        }
+        return json(
+          preparedAction(
+            joinCalls({ chainId: 8453, contest: CONTEST, lineupId: "lineup-1", primaryDeposit: 5 }),
+            { lineupId: "lineup-1" },
+          ),
+        );
+      },
+    });
+
+    await expect(agent.join({ contestId: "contest-1", lineupId: "lineup-1" })).rejects.toThrow(
+      /Refusing to sign/,
+    );
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.method).toBe("GET");
   });
 
   it("refuses a join whose calls are not that contest", async () => {
@@ -372,34 +428,23 @@ describe("createCutAgent", () => {
       smartWallet: SMART_WALLET,
       fetch: async (request) => {
         requests.push(request.clone());
-        return json({
-          id: "contest-1",
-          name: "Monday",
-          eventId: "clh0000000000000000000001",
-          userGroupId: "clh0000000000000000000002",
-          status: "OPEN",
-          address: null,
-          settings: { primaryDeposit: 0 },
-        });
+        return json({ ok: true, contestId: "contest-1", address: null });
       },
     });
+    const endDate = "2026-11-20T00:00:00.000Z";
 
     await expect(
-      agent.createFreeContest({
+      agent.createContest({
         name: "Monday",
         eventId: "clh0000000000000000000001",
         userGroupId: "clh0000000000000000000002",
-        endDate: "2026-11-20T00:00:00.000Z",
+        endDate,
         description: "Weekly",
+        settings: { primaryDeposit: 0 },
       }),
-    ).resolves.toEqual({
-      id: "contest-1",
-      name: "Monday",
-      eventId: "clh0000000000000000000001",
-      userGroupId: "clh0000000000000000000002",
-      status: "OPEN",
-    });
+    ).resolves.toEqual({ ok: true, contestId: "contest-1", address: null });
 
+    expect(requests).toHaveLength(1);
     expect(requests[0]?.method).toBe("POST");
     const url = new URL(requests[0]?.url ?? "");
     expect(url.pathname).toBe("/api/contests");
@@ -411,10 +456,34 @@ describe("createCutAgent", () => {
       description: "Weekly",
       eventId: "clh0000000000000000000001",
       userGroupId: "clh0000000000000000000002",
-      endDate: "2026-11-20T00:00:00.000Z",
+      endDate,
       chainId: 8453,
-      settings: { primaryDeposit: 0 },
+      settings: {
+        primaryDeposit: 0,
+        expiryTimestamp: Math.floor(Date.parse(endDate) / 1000),
+      },
     });
+  });
+
+  it("refuses to sign a user operation for a free contest", async () => {
+    const agent = createCutAgent({
+      privateKey: generateDelegateKey().privateKey,
+      smartWallet: SMART_WALLET,
+      fetch: async () =>
+        json(
+          preparedAction(
+            joinCalls({ chainId: 8453, contest: CONTEST, lineupId: "lineup-1", primaryDeposit: 5 }),
+          ),
+        ),
+    });
+    await expect(
+      agent.createContest({
+        name: "Monday",
+        eventId: "clh0000000000000000000001",
+        endDate: "2026-11-20T00:00:00.000Z",
+        settings: { primaryDeposit: 0 },
+      }),
+    ).rejects.toThrow(/Refusing to sign/);
   });
 
   it("throws the server error", async () => {

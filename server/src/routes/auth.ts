@@ -360,6 +360,7 @@ authRouter.post("/transfers", requireAuth, requireWalletChain, async (c) => {
         preparedUserOp: true,
         userOpHash: result.userOpHash,
         userOp: result.userOp,
+        calls: result.calls,
         ...(result.authorization ? { authorization: result.authorization } : {}),
       });
     }

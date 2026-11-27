@@ -103,6 +103,7 @@ function actionResponse(
       ...("lineupId" in result ? { lineupId: result.lineupId } : {}),
       userOpHash: result.userOpHash,
       userOp: result.userOp,
+      calls: result.calls,
       ...("authorization" in result && result.authorization
         ? { authorization: result.authorization }
         : {}),
@@ -499,7 +500,7 @@ contestRouter.post("/", requireAuth, async (c) => {
         userGroupId: contest.userGroupId,
         notifyLeagueMembers,
       });
-      return c.json(contest, 201);
+      return c.json({ ok: true, contestId: contest.id, address: null });
     }
 
     const signer = requestSigner(c);
@@ -546,7 +547,11 @@ contestRouter.post("/", requireAuth, async (c) => {
     if (!recorded.ok) {
       return c.json({ error: recorded.error }, recorded.status);
     }
-    return c.json(recorded.contest, 201);
+    return c.json({
+      ok: true,
+      contestId: recorded.contest.id,
+      address: recorded.contest.address ?? address,
+    });
   } catch (error) {
     console.error("Error creating contest:", error);
     return c.json({ error: "Failed to create contest" }, 500);

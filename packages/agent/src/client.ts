@@ -19,7 +19,6 @@ import { assertTicketAuthorization, ticketDigest } from "./ticket.js";
 import { assertQuorumAuthorization } from "./userOp.js";
 import {
   agentProfileSchema,
-  createFreeContestSchema,
   createLeagueSchema,
   joinLeagueSchema,
   messagePostSchema,
@@ -32,7 +31,6 @@ import {
   type ContestCreated,
   type ContestList,
   type EventOdds,
-  type FreeContestCreated,
   type LeagueCreated,
   type LeagueDetail,
   type LeagueInvite,
@@ -106,15 +104,6 @@ export type CreateContestInput = {
   notifyLeagueMembers?: boolean;
 };
 
-export type CreateFreeContestInput = {
-  name: string;
-  eventId: string;
-  userGroupId: string;
-  endDate: string | number;
-  description?: string;
-  notifyLeagueMembers?: boolean;
-};
-
 export type CutAgent = {
   readonly publicKey: string;
   readonly smartWallet: Address;
@@ -145,7 +134,6 @@ export type CutAgent = {
   joinLeague(input: { inviteCode: string }): Promise<LeagueJoined>;
   leaveLeague(id: string): Promise<{ success: true }>;
   createContest(input: CreateContestInput): Promise<ContestCreated>;
-  createFreeContest(input: CreateFreeContestInput): Promise<FreeContestCreated>;
   account(): Promise<AgentAccount>;
   scout(): Promise<ScoutBrief>;
   picks(contestId: string): Promise<PicksBrief>;
@@ -182,6 +170,24 @@ type PreparedUserOp = {
   authorization: Record<string, unknown>;
   lineupId?: string;
 };
+
+function contestCreated(value: unknown, primaryDeposit: number): ContestCreated {
+  if (!value || typeof value !== "object") {
+    throw new CutAgentError("Unexpected response", 502, value);
+  }
+  const created = value as { ok?: unknown; contestId?: unknown; address?: unknown };
+  if (created.ok !== true || typeof created.contestId !== "string" || !created.contestId) {
+    throw new CutAgentError("Unexpected response", 502, value);
+  }
+  if (primaryDeposit === 0) {
+    if (created.address != null) throw new CutAgentError("Unexpected response", 502, value);
+    return { ok: true, contestId: created.contestId, address: null };
+  }
+  if (typeof created.address !== "string" || !isAddress(created.address)) {
+    throw new CutAgentError("Unexpected response", 502, value);
+  }
+  return { ok: true, contestId: created.contestId, address: getAddress(created.address) };
+}
 
 /** Unix seconds. A positive `expiryTimestamp` wins; otherwise derive it from `endDate` (ISO or unix ms). */
 function contestExpiryTimestamp(
@@ -387,7 +393,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
   async function finishPrepared(
     sendBody: (body: unknown) => Promise<unknown>,
     body: unknown,
-    bind?: (calls: AgentCall[]) => void,
+    bind?: (calls: AgentCall[]) => void | Promise<void>,
   ): Promise<unknown> {
     const response = await sendBody(body);
     const ready = prepared(response);
@@ -398,7 +404,6 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       if (!callsMatchReturned(decoded, ready.calls)) {
         throw new Error("Refusing to sign this authorization");
       }
-      bind?.(decoded);
       assertQuorumAuthorization({
         authorization: ready.authorization,
         userOp: ready.userOp,
@@ -406,7 +411,9 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
         smartWallet: wallet(),
         chainId,
       });
+      await bind?.(decoded);
     } catch (error) {
+      if (error instanceof CutAgentError) throw error;
       const message = error instanceof Error ? error.message : "Refusing to sign this authorization";
       throw new CutAgentError(
         message.startsWith("Refusing to sign") ? message : "Refusing to sign this authorization",
@@ -428,19 +435,35 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
   async function postAction(
     path: string,
     body: unknown,
-    bind?: (calls: AgentCall[]) => void,
+    bind?: (calls: AgentCall[]) => void | Promise<void>,
   ): Promise<unknown> {
     return finishPrepared((next) => post(path, next, walletQuery()), body, bind);
   }
 
-  async function contestForAction(contestId: string): Promise<{ address: string; primaryDeposit: number }> {
+  /** Identity used to check a prepared user operation. A contest with no address cannot be signed. */
+  async function contestForAction(contestId: string): Promise<{ address: Address; primaryDeposit: number }> {
     const body = await get(`/api/contests/${encodeURIComponent(contestId)}`, walletQuery());
     const row = body as { address?: unknown; rules?: { primaryDeposit?: unknown } } | null;
-    const deposit = row?.rules?.primaryDeposit;
-    if (!row || typeof row.address !== "string" || !isAddress(row.address) || typeof deposit !== "number") {
+    if (!row || typeof row !== "object") throw new CutAgentError("Unexpected response", 502, body);
+    const deposit = row.rules?.primaryDeposit;
+    if (row.address == null) throw new Error("Refusing to sign this authorization");
+    if (typeof row.address !== "string" || !isAddress(row.address) || typeof deposit !== "number") {
       throw new CutAgentError("Unexpected response", 502, body);
     }
     return { address: getAddress(row.address), primaryDeposit: deposit };
+  }
+
+  async function contestEntry(
+    contestId: string,
+    sendBody: (body: unknown) => Promise<unknown>,
+    body: unknown,
+    assert: (calls: AgentCall[], contest: { address: Address; primaryDeposit: number }) => void,
+  ): Promise<LineupResult> {
+    return lineupResult(
+      await finishPrepared(sendBody, body, async (calls) => {
+        assert(calls, await contestForAction(contestId));
+      }),
+    );
   }
 
   function lineupResult(value: unknown): LineupResult {
@@ -650,29 +673,30 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       return { ok: true, lineupId };
     },
     async join(input) {
-      const contest = await contestForAction(input.contestId);
-      return lineupResult(
-        await postAction(
-          `/api/contests/${encodeURIComponent(input.contestId)}/entries`,
-          { lineupId: input.lineupId },
-          (calls) => {
-            assertJoinCalls(calls, {
-              chainId,
-              contest: contest.address,
-              lineupId: input.lineupId,
-              primaryDeposit: contest.primaryDeposit,
-            });
-          },
-        ),
+      return contestEntry(
+        input.contestId,
+        (body) =>
+          post(`/api/contests/${encodeURIComponent(input.contestId)}/entries`, body, walletQuery()),
+        { lineupId: input.lineupId },
+        (calls, contest) => {
+          assertJoinCalls(calls, {
+            chainId,
+            contest: contest.address,
+            lineupId: input.lineupId,
+            primaryDeposit: contest.primaryDeposit,
+          });
+        },
       );
     },
     async leave(input) {
-      const contest = await contestForAction(input.contestId);
       const path = `/api/contests/${encodeURIComponent(input.contestId)}/entries/${encodeURIComponent(input.lineupId)}`;
-      return lineupResult(
-        await finishPrepared((body) => del(path, walletQuery(), body), {}, (calls) => {
+      return contestEntry(
+        input.contestId,
+        (body) => del(path, walletQuery(), body),
+        {},
+        (calls, contest) => {
           assertLeaveCalls(calls, { contest: contest.address, lineupId: input.lineupId });
-        }),
+        },
       );
     },
     async register(input) {
@@ -736,6 +760,10 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       return { success: true };
     },
     async createContest(input) {
+      const deposit = input.settings.primaryDeposit;
+      if (typeof deposit !== "number" || !Number.isFinite(deposit) || deposit < 0) {
+        throw new CutAgentError("Invalid deposit", 400, null);
+      }
       const expiryTimestamp = contestExpiryTimestamp(input.endDate, input.settings.expiryTimestamp);
       const body = {
         name: input.name,
@@ -744,6 +772,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
         chainId,
         settings: {
           ...input.settings,
+          primaryDeposit: deposit,
           ...(expiryTimestamp !== undefined ? { expiryTimestamp } : {}),
         },
         ...(input.description !== undefined ? { description: input.description } : {}),
@@ -753,6 +782,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
           : {}),
       };
       const value = await postAction("/api/contests", body, (calls) => {
+        if (deposit === 0) throw new Error("Refusing to sign this authorization");
         const settings = body.settings as {
           primaryDeposit: number;
           expiryTimestamp?: number;
@@ -767,55 +797,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
           primaryDepositSecondarySubsidyBps: settings.primaryDepositSecondarySubsidyBps,
         });
       });
-      if (!value || typeof value !== "object") {
-        throw new CutAgentError("Unexpected response", 502, value);
-      }
-      const created = value as Partial<ContestCreated>;
-      if (
-        created.ok !== true ||
-        typeof created.contestId !== "string" ||
-        typeof created.address !== "string"
-      ) {
-        throw new CutAgentError("Unexpected response", 502, value);
-      }
-      return { ok: true, contestId: created.contestId, address: created.address };
-    },
-    async createFreeContest(input) {
-      const body = parse(createFreeContestSchema, input);
-      const value = await post(
-        "/api/contests",
-        {
-          name: body.name,
-          eventId: body.eventId,
-          userGroupId: body.userGroupId,
-          endDate: body.endDate,
-          chainId,
-          settings: { primaryDeposit: 0 },
-          ...(body.description !== undefined ? { description: body.description } : {}),
-          ...(body.notifyLeagueMembers ? { notifyLeagueMembers: true } : {}),
-        },
-        walletQuery(),
-      );
-      if (!value || typeof value !== "object") {
-        throw new CutAgentError("Unexpected response", 502, value);
-      }
-      const created = value as Partial<FreeContestCreated>;
-      if (
-        typeof created.id !== "string" ||
-        typeof created.name !== "string" ||
-        typeof created.eventId !== "string" ||
-        typeof created.userGroupId !== "string" ||
-        typeof created.status !== "string"
-      ) {
-        throw new CutAgentError("Unexpected response", 502, value);
-      }
-      return {
-        id: created.id,
-        name: created.name,
-        eventId: created.eventId,
-        userGroupId: created.userGroupId,
-        status: created.status,
-      };
+      return contestCreated(value, deposit);
     },
     async account() {
       return readAccount(await get("/api/agent/account", walletQuery()));

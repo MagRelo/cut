@@ -85,16 +85,6 @@ export const createLeagueSchema = z.object({
   description: z.string().max(DESCRIPTION_MAX_LENGTH).optional(),
 });
 
-/** $0 league contest. `POST /api/contests` — no factory deploy. */
-export const createFreeContestSchema = z.object({
-  name: z.string().trim().min(1).max(NAME_MAX_LENGTH),
-  description: z.string().max(DESCRIPTION_MAX_LENGTH).optional(),
-  eventId: z.string().cuid(),
-  userGroupId: z.string().cuid(),
-  endDate: z.union([z.string().datetime(), z.number()]),
-  notifyLeagueMembers: z.boolean().optional(),
-});
-
 export type UserOpBody = z.infer<typeof userOpSchema>;
 export type RegisterBody = z.infer<typeof registerSchema>;
 export type AgentProfilePatch = z.infer<typeof agentProfileSchema>;
@@ -141,14 +131,7 @@ export type AgentProfile = {
 };
 
 export type LineupResult = { ok: true; lineupId: string };
-export type ContestCreated = { ok: true; contestId: string; address: string };
-export type FreeContestCreated = {
-  id: string;
-  name: string;
-  eventId: string;
-  userGroupId: string;
-  status: string;
-};
+export type ContestCreated = { ok: true; contestId: string; address: string | null };
 export type ContestCard = {
   id: string;
   name: string;

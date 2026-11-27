@@ -151,7 +151,7 @@ Chain id is `8453` (Base) or `84532` (Base Sepolia). The client, the wallet fund
 
 ## After the account exists
 
-`account()` on an existing user, or `register` on a new account, is the point where the guide says to offer scheduled jobs. The offer covers a morning contest look, live follow-through, a finish recap, and a question before any entry. A yes starts Scout, Tracker, Referral, and Messenger. League host is a separate yes, and that yes covers `createFreeContest` on `leagues.needsContest` only.
+`account()` on an existing user, or `register` on a new account, is the point where the guide says to offer scheduled jobs. The offer covers a morning contest look, live follow-through, a finish recap, and a question before any entry. A yes starts Scout, Tracker, Referral, and Messenger. League host is a separate yes, and that yes covers `createContest` with `settings.primaryDeposit` of `0` on `leagues.needsContest` only.
 
 Entry still follows the guide's confirmation rule: confirm the contest, entry fee, lineup, and tie-breaker before entering, unless the user has already said how to handle those entries.
 

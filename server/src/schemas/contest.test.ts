@@ -30,6 +30,17 @@ describe("createContestSchema", () => {
     expect(parsed.success).toBe(false);
   });
 
+  it("accepts a paid contest with no receipt for a prepared user operation", () => {
+    const parsed = createContestSchema.safeParse(
+      baseBody({ address: undefined, transactionHash: undefined }),
+    );
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.address).toBeUndefined();
+      expect(parsed.data.transactionHash).toBeUndefined();
+    }
+  });
+
   it("accepts transactionHash", () => {
     const parsed = createContestSchema.safeParse(baseBody({ transactionHash: TX }));
     expect(parsed.success).toBe(true);

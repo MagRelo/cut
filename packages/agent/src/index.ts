@@ -23,7 +23,6 @@ export {
 export type { KernelDomain, KernelSignTypedData } from "./ticket.js";
 export type {
   CreateContestInput,
-  CreateFreeContestInput,
   CutAgent,
   CutAgentOptions,
   CutChainId,
@@ -39,7 +38,6 @@ export type {
   ContestCard,
   ContestCreated,
   ContestList,
-  FreeContestCreated,
   LeagueCreated,
   EventOdds,
   LeagueDetail,

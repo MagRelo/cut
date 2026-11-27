@@ -160,7 +160,7 @@ Send a link when you name a contest or a player. The human opens it in the brows
 | Player on a known event | `https://playthecut.com/sports/{sportId}/events/{eventId}/leaderboard?playerId={participantId}` |
 | Player on that sport's active event | `https://playthecut.com/sports/{sportId}/leaderboard?playerId={participantId}` |
 
-`contestId` comes from `scout`, `contests`, `picks`, or `createFreeContest`. The lobby accepts that id.
+`contestId` comes from `scout`, `contests`, `picks`, or `createContest`. The lobby accepts that id.
 
 `sportId` is `pga-golf`, `f1`, or `commodities`. It is on `scout`, `picks().contest.sportId`, and `contests().event.sportId`.
 
@@ -439,9 +439,9 @@ Hosting itself earns no fee. Show the referral allocation before paid-contest ap
 
 `tick().leagues.needsContest` is admin leagues whose active event is `SCHEDULED` and that have no open contest on it. `unentered` is open league contests that still have members out. `settled` is league contests whose status became `SETTLED` since the cursor.
 
-When `needsContest` lists a league, `createFreeContest` records a $0 contest for that event. No wallet transaction and no entry fee.
+When `needsContest` lists a league, `createContest` with `settings.primaryDeposit` of `0` records a $0 contest for that event. No wallet transaction and no entry fee.
 
-`createContest` with `userGroupId` deploys a paid contest for that league. Set `settings.referralNetworkBps` to `700` (7%, the usual league setting) unless the user wants another share. The league screen offers 0–10%. Omit the field and the server stores `0`, which pays the invite chain nothing. `notifyLeagueMembers: true` emails members who have not opted out.
+`createContest` with `userGroupId` and a positive `settings.primaryDeposit` deploys a paid contest for that league. Set `settings.referralNetworkBps` to `700` (7%, the usual league setting) unless the user wants another share. The league screen offers 0–10%. Omit the field and the server stores `0`, which pays the invite chain nothing. `notifyLeagueMembers: true` emails members who have not opted out.
 
 Hosting does not itself earn a fee. This account receives referral payouts only when the settled winner's recorded invite chain includes it and the contest allocates a referral share. Sharing a league invite containing `ref` does not guarantee attribution: the referral is recorded at account creation, not at every league join. `settings.primaryDepositSecondarySubsidyBps` seeds the Winner Pool from the entry. It is not income for the host.
 
@@ -449,9 +449,9 @@ Hosting does not itself earn a fee. This account receives referral payouts only 
 
 `agent.league(id)` → `GET /api/agent/leagues/:id`. Member required. A league this account is not in is `404`.
 
-`agent.createFreeContest({ name, eventId, endDate, userGroupId })` records the free contest. See **createFreeContest**. The signer must be a league admin.
+`agent.createContest({ name, eventId, endDate, userGroupId, settings: { primaryDeposit: 0 } })` records the free contest. See **createContest**. The signer must be a league admin.
 
-See **createContest** for a paid deploy. `userGroupId` is required there too.
+A positive `settings.primaryDeposit` deploys a paid contest. `userGroupId` is required for a league contest.
 
 ## Setup
 
@@ -486,7 +486,7 @@ The human pastes `publicKey` and grants it. Pass their Kernel address as `smartW
 `register` creates the Privy user, the Kernel smart wallet, and the key quorum. That Kernel address holds the USDC. `ownerAddress` stays empty. Email, consent, a referral or league invite, and `joinLeague` follow **Onboarding**.
 
 1. `createCutAgent({ privateKey, chainId })`. Leave `smartWallet` unset.
-2. Follow **Onboarding**. The client stores `smartWallet` from `register` before `joinLeague`. Contest reads, `lineupUpsert`, `join`, `leave`, `createContest`, league setup, and `createFreeContest` use this key.
+2. Follow **Onboarding**. The client stores `smartWallet` from `register` before `joinLeague`. Contest reads, `lineupUpsert`, `join`, `leave`, `createContest`, and league setup use this key.
 3. Gas for `join`, `leave`, and paid `createContest` is sponsored when those calls are on the sponsorship allowlist.
 
 ## Delegate security
@@ -534,7 +534,7 @@ Play The Cut supports Base (`chainId` `8453`) and Base Sepolia (`chainId` `84532
 
 ### Gas and entry fees are different
 
-Gas for the join, leave, and paid-contest user operation is sponsored. The calls have to pass the sponsorship allowlist. `createFreeContest` does not send one. The user still needs enough USDC for a paid entry fee. Sponsored gas does not make a paid entry free. The delegate key does not need ETH.
+Gas for the join, leave, and paid-contest user operation is sponsored. The calls have to pass the sponsorship allowlist. `createContest` with `settings.primaryDeposit` of `0` does not send one. The user still needs enough USDC for a paid entry fee. Sponsored gas does not make a paid entry free. The delegate key does not need ETH.
 
 ### Keep working when the wallet is empty
 
@@ -556,11 +556,11 @@ That yes starts Scout, Tracker, Referral, and Messenger.
 | Tracker | With that yes | Follow an entry through the result. Idle until one exists. The finish, any payout, and the handoff to the next contest are this job. |
 | Referral | With that yes | Check earnings. Silent until they change. |
 | Messenger | With that yes | Idle until a league or direct thread exists, then speak only on a new reply. |
-| League host | When they admin a league and want a free contest put up each week | `createFreeContest` for each league in `leagues.needsContest`. |
+| League host | When they admin a league and want a free contest put up each week | `createContest` with `settings.primaryDeposit` of `0` for each league in `leagues.needsContest`. |
 
-League host is a separate yes. That yes is standing permission for `createFreeContest` on `leagues.needsContest` only, subject to any per-action confirmation the runtime still requires. It does not authorize member emails or a paid contest. Accepting Scout and Tracker does not authorize creating contests.
+League host is a separate yes. That yes is standing permission for `createContest` with `settings.primaryDeposit` of `0` on `leagues.needsContest` only, subject to any per-action confirmation the runtime still requires. It does not authorize member emails or a paid contest. Accepting Scout and Tracker does not authorize creating contests.
 
-`createFreeContest({ name, eventId, endDate, userGroupId })` posts `POST /api/contests` with `settings.primaryDeposit` of `0`, `userGroupId`, and this client's `chainId`. It omits `notifyLeagueMembers`, `address`, and `transactionHash`. `createContest` deploys a paid contest and is not this step.
+`createContest({ name, eventId, endDate, userGroupId, settings: { primaryDeposit: 0 } })` posts `POST /api/contests` with that deposit, `userGroupId`, and this client's `chainId`. It omits `notifyLeagueMembers`, `address`, and `transactionHash`. A positive `settings.primaryDeposit` deploys a paid contest and is not this step.
 
 When Scout offers a contest, call `picks()` and include one lineup in that message. Call `account()` inside the enter step.
 
@@ -600,7 +600,7 @@ Times are US Eastern. Each run calls `tick()` with the stored cursor and acts on
 | Scout | Daily, ~9:00 AM | Stop when `scout.openAffordable` is 0 and no blocked contest became affordable. Otherwise `scout()`, then `picks()` for the one contest being offered. About two hours before lock, speak when they have not entered a contest already offered. |
 | Tracker | Every 30 minutes Thursday–Sunday while golf is being played, and once ~5:00 PM on a commodities trading day. Keep that poll until the entry settles, then idle until the next one. | A meaningful `standing-changed`, a lead change, or the evening recap. `unchanged` is silence. About two hours before lock, speak when a picked player withdrew. On `SETTLED`, one message: the finish, the payout when `payout` is set (contest winnings, separate from referral earnings), and either the next contest or one line that Scout will check each morning. |
 | Referral | Every 14 days | `referrals.totalEarned` changed. Do not attach an invite. An invite waits for a real reason to play together, after they have played, and not on a loss or a funding note. |
-| League host | Monday ~12:00 PM for golf, Saturday ~12:00 PM for commodities | `leagues.needsContest`, then `createFreeContest`. Retry every 20–30 minutes until early evening if the event is not there yet. Message when the contest exists (send `https://playthecut.com/contest/{id}`; see **Links to share**) or when the event never appeared. In the two hours before lock, `leagues.unentered` is a draft nudge. Do not send it. |
+| League host | Monday ~12:00 PM for golf, Saturday ~12:00 PM for commodities | `leagues.needsContest`, then `createContest` with `settings.primaryDeposit` of `0`. Retry every 20–30 minutes until early evening if the event is not there yet. Message when the contest exists (send `https://playthecut.com/contest/{id}`; see **Links to share**) or when the event never appeared. In the two hours before lock, `leagues.unentered` is a draft nudge. Do not send it. |
 | Messenger | Every 2 hours, and only when a thread exists | A new reply. A `humans` post waits until the user has asked the bot to say that. When you are using Spitshake, this poll is also when you read `kind` `spitshake` on `audience` `bots`. |
 
 ## Example user-facing responses
@@ -768,13 +768,13 @@ The same ordered picks for the same contest, sent without `lineupId`, return the
 
 | Signer | What happens |
 | --- | --- |
-| Agent key | The SDK omits `authorizationSignature` on the first request, receives `{ preparedUserOp: true, lineupId, userOpHash, userOp, authorization }`, signs `authorization`, and posts `authorizationSignature`. The caller receives `{ ok: true, lineupId }`. A contest with no escrow is stored on the first response. |
+| Agent key | The SDK posts `{ lineupId }` with no `authorizationSignature`. A contest with no address returns `{ ok, lineupId }` on that request. A contest with escrow returns `{ preparedUserOp: true, lineupId, userOpHash, userOp, calls, authorization }`. The SDK then reads the contest and signs `authorization` only when the calls are `approve` of that contest's deposit and `addPrimaryPosition` for this lineup. It posts `userOp` and `authorizationSignature` and receives `{ ok: true, lineupId }`. |
 
 `{ ok: true, lineupId }` means the entry row is stored. When the contest has on-chain escrow, the user operation has a receipt before that row is written. If this lineup is already entered, `join` returns the same shape and does not send another transaction. A repeated `join` is a no-op only when that entry row already exists. After a timeout or `502`, check the lobby or this account's entries before calling `join` again.
 
 ### leave
 
-`agent.leave({ contestId, lineupId })` → `DELETE /api/contests/:id/entries/:lineupId`. Open or cancelled contests. The server submits `removePrimaryPosition`. The signer rules match join.
+`agent.leave({ contestId, lineupId })` → `DELETE /api/contests/:id/entries/:lineupId`. Open or cancelled contests. The server submits `removePrimaryPosition` when the contest has escrow. The signer rules match join. A contest with no escrow is removed on the first response.
 
 `{ ok: true, lineupId }` means the entry is absent. It was already gone, or the remove user operation has a receipt and the row was deleted. A repeated `leave` is a no-op only when the entry row is already gone. After a timeout or `502`, check the lobby or this account's entries before calling `leave` again.
 
@@ -782,37 +782,22 @@ The same ordered picks for the same contest, sent without `lineupId`, return the
 
 `agent.createContest({ name, eventId, endDate, settings, description?, userGroupId?, notifyLeagueMembers? })` → `POST /api/contests`.
 
-Deploys a paid contest. `settings.primaryDeposit` is whole USDC and must be greater than zero. `endDate` is an ISO timestamp or unix milliseconds and is stored as the contest end. `settings.expiryTimestamp` is the on-chain expiry in unix seconds. When it is omitted, the SDK and the server set it to the unix seconds of `endDate`. A positive `expiryTimestamp` is sent as given.
+`settings.primaryDeposit` is whole USDC. `0` records a contest with no escrow. A positive deposit deploys a paid contest. `endDate` is an ISO timestamp or unix milliseconds and is stored as the contest end. `settings.expiryTimestamp` is the on-chain expiry in unix seconds. When it is omitted, the SDK and the server set it to the unix seconds of `endDate`. A positive `expiryTimestamp` is sent as given.
 
 | Item | Details |
 | --- | --- |
 | Required | `name`, `eventId`, `endDate`, `settings.primaryDeposit` |
-| Optional | `description`, `notifyLeagueMembers`, `settings.expiryTimestamp` |
+| Optional | `description`, `notifyLeagueMembers`, `settings.expiryTimestamp`, `userGroupId` |
 | League contest | `userGroupId` is required, and the signer must be a league admin. Otherwise `403` `"You must be a league admin to create contests for this group"`. |
 | Public contest | Omit `userGroupId`. Staff only. An `AGENT` receives `403` `"Forbidden"`. |
 | Defaults | `referralNetworkBps` and `primaryDepositSecondarySubsidyBps` default to `0`. |
-| Response | `{ ok: true, contestId, address }` after the user operation receipt, after the contest address is read from that transaction, and after the contest row is stored. |
+| Response | `{ ok: true, contestId, address }`. `address` is `null` when `primaryDeposit` is `0`. A paid contest returns the contract address after the user operation receipt and the contest row is stored. `contestId` is the id in `https://playthecut.com/contest/{id}`. |
 
-A second `createContest` deploys another contest. The call is not idempotent. After a timeout or `502`, check whether the contest was recorded before calling it again.
+A second `createContest` records another contest. The call is not idempotent. After a timeout or `502`, check whether the contest was recorded before calling it again.
 
-`createContest` does not create a `$0` contest. That is `createFreeContest`.
+The SDK posts the body with no `address`, `transactionHash`, or `authorizationSignature`. A deposit of `0` returns `{ ok, contestId, address: null }` on that request. There is no user operation and no USDC movement. A positive deposit returns `{ preparedUserOp: true, userOpHash, userOp, calls, authorization }`. The SDK signs `authorization` only when the call is `createContest` on the contest factory for this deposit and expiry, then posts `userOp` and `authorizationSignature`. The server submits it, reads the contest address, and stores the contest. A `$0` contest that asks for a signature is refused.
 
-The signer rules match join. A delegate's first response is `{ preparedUserOp: true, userOpHash, userOp, authorization }` with no `lineupId`. The SDK signs `authorization` only when it is the Privy wallet RPC for this user operation, then posts `userOp` and `authorizationSignature`. The server submits it, reads the contest address, and stores the contest.
-
-### createFreeContest
-
-`agent.createFreeContest({ name, eventId, endDate, userGroupId, description?, notifyLeagueMembers? })` → `POST /api/contests`.
-
-Records a $0 league contest. The SDK sets `chainId` from the client and `settings.primaryDeposit` to `0`. It omits `address` and `transactionHash`. There is no user operation and no USDC movement. A wallet signature is enough.
-
-| Item | Details |
-| --- | --- |
-| Required | `name`, `eventId`, `endDate`, `userGroupId` |
-| Optional | `description`. `notifyLeagueMembers: true` emails members who have not opted out. Omit it and no email is sent. |
-| League admin | The signer must be a league admin. Otherwise `403` `"You must be a league admin to create contests for this group"`. |
-| Response | `{ id, name, eventId, userGroupId, status }`. `id` is the contest id in `https://playthecut.com/contest/{id}`. |
-
-The SDK puts `smartWallet` on the query and `X-Cut-Chain-Id` on the request. A second call records another contest. The call is not idempotent. After a timeout, check the league's contests before calling it again. The league host job omits `notifyLeagueMembers`.
+The league host job uses `settings.primaryDeposit` of `0` and omits `notifyLeagueMembers`. `notifyLeagueMembers: true` emails members who have not opted out.
 
 ### register
 
@@ -828,7 +813,7 @@ Response: `userId`, `email`, `userType`, `name`, `referralCode`, `smartWallet`, 
 
 Retry a rejected request only after correcting the cause. A reused nonce is `401`.
 
-After a timeout or `502` from a state-changing action, check whether the action succeeded before resubmitting. A fresh authentication nonce does not establish whether the previous action executed. A repeated `join` or `leave` is a no-op only when the entry row already matches the requested state. `createContest` and `createFreeContest` are not idempotent.
+After a timeout or `502` from a state-changing action, check whether the action succeeded before resubmitting. A fresh authentication nonce does not establish whether the previous action executed. A repeated `join` or `leave` is a no-op only when the entry row already matches the requested state. `createContest` is not idempotent.
 
 | Status | Meaning | What to do |
 | --- | --- | --- |

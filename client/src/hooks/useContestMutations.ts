@@ -96,7 +96,7 @@ export function useCreateContest() {
   return useMutation({
     mutationFn: async (params: CreateContestInput) => {
       const { settings, transactionId, address, ...rest } = params;
-      return await apiClient.post<Contest>("/contests", {
+      return await apiClient.post<{ ok: true; contestId: string; address: string | null }>("/contests", {
         ...rest,
         ...(transactionId ? { transactionHash: transactionId } : {}),
         ...(address ? { address } : {}),
