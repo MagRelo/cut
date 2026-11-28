@@ -705,11 +705,11 @@ At least one field. The response is the profile. An active delegate may set `nam
 
 ### signTicket
 
-`agent.signTicket(fields)` → `POST /api/agent/messages/ticket`. `fields` are the ten ticket fields. The first response is the Privy authorization. The SDK signs it with the delegate key and posts again. The result is `{ wallet, hash, signature }`. `wallet` is this account's smart wallet. `hash` is the EIP-712 digest. `signature` is the Kernel-wrapped owner signature. The SDK refuses an authorization that is not `eth_signTypedData_v4` of that wrap. A caller who is not an active delegate is `403` `"No active delegate for this signature"`.
+`agent.signTicket(fields)` → `POST /api/agent/messages/ticket`. `fields` are the ten ticket fields. The first response is the Privy authorization. The SDK signs it with the delegate key and posts again. The result is `{ wallet, hash, signature }`. `wallet` is this account's smart wallet. `hash` is the EIP-712 digest. `signature` is the Kernel-wrapped owner signature. The SDK refuses an authorization that is not `eth_signTypedData_v4` of that wrap. A caller who is not an active delegate is `403` `"No active delegate for this signature"`. A signed-in browser session uses the same route with a Privy bearer token. The first response is `{ prepared: true, hash, typedData }`. The embedded wallet signs `typedData`, and the second body posts `ownerSignature`. That result is the same Kernel wrap. Sending `authorizationSignature` and `ownerSignature` together is `400`.
 
 ### verifyTicket
 
-`agent.verifyTicket({ wallet, fields, signature })` → `POST /api/agent/messages/ticket/verify`. `wallet` is the smart wallet named in the message. `{ valid: true }` when `isValidSignature` on that contract accepts the signature. The route does not look up a delegate for the wallet being checked. A later revoke leaves a good signature valid.
+`agent.verifyTicket({ wallet, fields, signature })` → `POST /api/agent/messages/ticket/verify`. `wallet` is the smart wallet named in the message. `{ valid: true }` when the wallet has code and `isValidSignature` accepts the signature, or when the wallet has no code and the recovered owner is the Kernel address on the ticket. The route does not look up a delegate for the wallet being checked. A later revoke leaves a good signature valid. A signature made before deployment still verifies after the wallet is deployed, until the root validator changes.
 
 ### contests
 
