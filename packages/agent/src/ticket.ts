@@ -3,15 +3,20 @@ import {
   getAddress,
   hashTypedData,
   isAddress,
+  isHex,
+  recoverAddress,
   type Address,
   type Hex,
 } from "viem";
 import type { TicketFields } from "./contract.js";
+import { kernelWalletAddress } from "./kernelWallet.js";
 
 export const KERNEL_DOMAIN_NAME = "Kernel";
 export const KERNEL_DOMAIN_VERSION = "0.3.1";
-/** ECDSA validator for Kernel >= 0.3.1. Prefixes the owner signature. */
+/** ECDSA validator for Kernel >= 0.3.1. */
 export const KERNEL_ECDSA_VALIDATOR = "0x845ADb2C711129d4f3966735eD98a9F09fC4cE57" as Address;
+/** Kernel `ValidationType.VALIDATOR`. `isValidSignature` reads this byte, then the validator address. */
+export const KERNEL_VALIDATOR_TYPE = "0x01" as Hex;
 
 const PRIVY_RPC = /^https:\/\/api\.privy\.io\/v1\/wallets\/[^/]+\/rpc$/;
 
@@ -107,8 +112,53 @@ export function kernelSignTypedData(digest: Hex, chainId: number, wallet: Addres
   };
 }
 
+/** Owner signature with the Kernel validator id in front: `0x01`, then the ECDSA validator address. */
 export function wrapKernelSignature(ownerSignature: Hex): Hex {
-  return concatHex([KERNEL_ECDSA_VALIDATOR, ownerSignature]);
+  return concatHex([KERNEL_VALIDATOR_TYPE, KERNEL_ECDSA_VALIDATOR, ownerSignature]);
+}
+
+const KERNEL_SIGNATURE_PREFIX = concatHex([KERNEL_VALIDATOR_TYPE, KERNEL_ECDSA_VALIDATOR]).toLowerCase();
+
+function kernelOwnerSignature(signature: Hex): Hex | null {
+  const raw = signature.toLowerCase();
+  if (!raw.startsWith(KERNEL_SIGNATURE_PREFIX)) return null;
+  const ownerSignature = `0x${raw.slice(KERNEL_SIGNATURE_PREFIX.length)}` as Hex;
+  if (!isHex(ownerSignature) || (ownerSignature.length - 2) / 2 !== 65) return null;
+  return ownerSignature;
+}
+
+/**
+ * An undeployed Kernel account has no code, so the only owner is the one in its CREATE2 address.
+ * Accept a validator-prefixed signature when that owner signed this ticket's Kernel typed data.
+ */
+export async function counterfactualKernelSignature(input: {
+  digest: Hex;
+  chainId: number;
+  wallet: Address;
+  signature: Hex;
+}): Promise<boolean> {
+  const ownerSignature = kernelOwnerSignature(input.signature);
+  if (!ownerSignature) return false;
+  let recovered: Address;
+  try {
+    const typed = kernelSignTypedData(input.digest, input.chainId, input.wallet);
+    recovered = await recoverAddress({
+      hash: hashTypedData({
+        domain: typed.domain,
+        types: { Kernel: typed.types.Kernel },
+        primaryType: "Kernel",
+        message: typed.message,
+      }),
+      signature: ownerSignature,
+    });
+  } catch {
+    return false;
+  }
+  try {
+    return kernelWalletAddress(recovered, input.chainId) === getAddress(input.wallet);
+  } catch {
+    return false;
+  }
 }
 
 function typedDataOf(authorization: Record<string, unknown>): unknown {

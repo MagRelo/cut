@@ -1,8 +1,27 @@
-import { generateDelegateKey, kernelSignTypedData, signPayload, ticketDigest, wrapKernelSignature } from "@playthecut/agent";
+import {
+  generateDelegateKey,
+  kernelSignTypedData,
+  kernelWalletAddress,
+  signPayload,
+  ticketDigest,
+  wrapKernelSignature,
+} from "@playthecut/agent";
 import { getAddress, type Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeQuorumApproval } from "./quorumApproval.js";
-import { signTicket, verifyTicket, type SignTicketDeps } from "./ticketSignature.js";
+import { readTicketSignature, signSessionTicket, signTicket, verifyTicket, type SignTicketDeps } from "./ticketSignature.js";
+
+const { publicClient } = vi.hoisted(() => ({
+  publicClient: {
+    getCode: vi.fn(),
+    readContract: vi.fn(),
+  },
+}));
+
+vi.mock("../shared/contractClient.js", () => ({
+  getPublicClient: () => publicClient,
+}));
 
 const KEY = generateDelegateKey();
 const CHAIN_ID = 8453;
@@ -146,5 +165,97 @@ describe("verifyTicket", () => {
       { isValidSignature: async () => "0xffffffff" },
     );
     expect(result).toEqual({ ok: true, valid: false });
+  });
+});
+
+describe("signSessionTicket", () => {
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const wallet = kernelWalletAddress(owner.address, CHAIN_ID);
+  const hash = ticketDigest(FIELDS, CHAIN_ID);
+
+  async function ownerSignature(account: ReturnType<typeof privateKeyToAccount> = owner) {
+    const typed = kernelSignTypedData(hash, CHAIN_ID, wallet);
+    return account.signTypedData({
+      domain: typed.domain,
+      types: { Kernel: typed.types.Kernel },
+      primaryType: "Kernel",
+      message: typed.message,
+    });
+  }
+
+  it("returns the Kernel typed data, then wraps a matching owner signature", async () => {
+    const prepared = await signSessionTicket({ chainId: CHAIN_ID, smartWallet: wallet, fields: FIELDS });
+    expect(prepared).toEqual({
+      ok: true,
+      prepared: true,
+      hash,
+      typedData: kernelSignTypedData(hash, CHAIN_ID, wallet),
+    });
+
+    const signed = await ownerSignature();
+    const finished = await signSessionTicket({
+      chainId: CHAIN_ID,
+      smartWallet: wallet,
+      fields: FIELDS,
+      ownerSignature: signed,
+    });
+    expect(finished).toEqual({
+      ok: true,
+      wallet,
+      hash,
+      signature: wrapKernelSignature(signed),
+    });
+  });
+
+  it("rejects an owner signature for a different wallet", async () => {
+    const signed = await ownerSignature(privateKeyToAccount(generatePrivateKey()));
+    expect(
+      await signSessionTicket({
+        chainId: CHAIN_ID,
+        smartWallet: wallet,
+        fields: FIELDS,
+        ownerSignature: signed,
+      }),
+    ).toEqual({ ok: false, status: 400, error: "Invalid signature" });
+  });
+});
+
+describe("readTicketSignature", () => {
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const wallet = kernelWalletAddress(owner.address, CHAIN_ID);
+  const hash = ticketDigest(FIELDS, CHAIN_ID);
+
+  beforeEach(() => {
+    publicClient.getCode.mockReset();
+    publicClient.readContract.mockReset();
+  });
+
+  it("uses the counterfactual owner when the wallet has no code", async () => {
+    publicClient.getCode.mockResolvedValue(undefined);
+    const typed = kernelSignTypedData(hash, CHAIN_ID, wallet);
+    const signed = await owner.signTypedData({
+      domain: typed.domain,
+      types: { Kernel: typed.types.Kernel },
+      primaryType: "Kernel",
+      message: typed.message,
+    });
+    const magic = await readTicketSignature(wallet, hash, wrapKernelSignature(signed), CHAIN_ID);
+    expect(magic).toBe(MAGIC);
+    expect(publicClient.readContract).not.toHaveBeenCalled();
+  });
+
+  it("uses the contract when the wallet has code, including a revert", async () => {
+    publicClient.getCode.mockResolvedValue("0x363d3d373d3d3d363d73");
+    publicClient.readContract.mockRejectedValue(new Error("execution reverted"));
+    const typed = kernelSignTypedData(hash, CHAIN_ID, wallet);
+    const signed = await owner.signTypedData({
+      domain: typed.domain,
+      types: { Kernel: typed.types.Kernel },
+      primaryType: "Kernel",
+      message: typed.message,
+    });
+    const magic = await readTicketSignature(wallet, hash, wrapKernelSignature(signed), CHAIN_ID);
+    expect(magic).toBe("0xffffffff");
+    expect(publicClient.readContract).toHaveBeenCalled();
   });
 });

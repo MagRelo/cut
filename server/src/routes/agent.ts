@@ -37,6 +37,7 @@ import {
   privySignTypedData,
   readKernelDomain,
   readTicketSignature,
+  signSessionTicket,
   signTicket,
   verifyTicket,
 } from "../services/bot/ticketSignature.js";
@@ -243,8 +244,20 @@ agentRouter.post("/messages/ticket", requireAuth, async (c) => {
   const parsed = ticketSignSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
   const signer = requestSigner(c);
-  if (!signer) return c.json({ error: "A signature is required" }, 400);
   const who = actor(c);
+  if (!signer) {
+    if (parsed.data.authorizationSignature) return c.json({ error: "A signature is required" }, 400);
+    const session = await signSessionTicket({
+      chainId: who.chainId,
+      smartWallet: who.address,
+      fields: parsed.data.fields,
+      ...(parsed.data.ownerSignature ? { ownerSignature: parsed.data.ownerSignature } : {}),
+    });
+    if (!session.ok) return c.json({ error: session.error }, session.status);
+    if (session.prepared) return c.json({ prepared: true, hash: session.hash, typedData: session.typedData });
+    return c.json({ wallet: session.wallet, hash: session.hash, signature: session.signature });
+  }
+  if (parsed.data.ownerSignature) return c.json({ error: "Invalid request body" }, 400);
   const result = await signTicket(
     {
       chainId: who.chainId,

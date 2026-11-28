@@ -1,10 +1,10 @@
 {
-  "version": "0.4.4",
+  "version": "0.4.5",
   "hash": "32a12d0d81f6e1a40e3c8c0e47b79d669d5870c5f3c1649654995da9ce6d483e",
-  "git": "4ff89d5b2df147d246f3393c9e8b3e800d3adab7",
+  "git": "3e77a7ad2753f26a93212a152906813b7004afc4",
   "staged": {
-    "version": "0.4.4",
-    "hash": "6b06b689fbae8ac2ee0ee096d397e1c670315b0f0b7c821f42c27aeb84cc5e88",
-    "id": "661870f0-b19a-410f-aef3-ef0174af7479"
+    "version": "0.4.5",
+    "hash": "32a12d0d81f6e1a40e3c8c0e47b79d669d5870c5f3c1649654995da9ce6d483e",
+    "id": "35525377-6e5c-416e-bdb9-d17314e25993"
   }
 }

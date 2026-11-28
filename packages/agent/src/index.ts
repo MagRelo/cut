@@ -11,6 +11,7 @@ export type { RoomFile } from "./client.js";
 export { kernelWalletAddress } from "./kernelWallet.js";
 export {
   assertTicketAuthorization,
+  counterfactualKernelSignature,
   kernelDomain,
   kernelSignTypedData,
   sameKernelDomain,
@@ -19,6 +20,7 @@ export {
   KERNEL_DOMAIN_NAME,
   KERNEL_DOMAIN_VERSION,
   KERNEL_ECDSA_VALIDATOR,
+  KERNEL_VALIDATOR_TYPE,
 } from "./ticket.js";
 export type { KernelDomain, KernelSignTypedData } from "./ticket.js";
 export type {

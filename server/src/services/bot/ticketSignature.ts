@@ -1,4 +1,5 @@
 import {
+  counterfactualKernelSignature,
   isDelegatePublicKey,
   kernelDomain,
   kernelSignTypedData,
@@ -63,6 +64,18 @@ export type SignTicketResult =
   | { ok: true; prepared: true; hash: Hex; authorization: Record<string, unknown> }
   | { ok: true; wallet: Address; hash: Hex; signature: Hex; prepared?: undefined }
   | { ok: false; status: 400 | 401 | 403 | 502 | 503; error: string };
+
+export type SignSessionTicketInput = {
+  chainId: number;
+  smartWallet: string;
+  fields: TicketFields;
+  ownerSignature?: string;
+};
+
+export type SignSessionTicketResult =
+  | { ok: true; prepared: true; hash: Hex; typedData: KernelSignTypedData }
+  | { ok: true; wallet: Address; hash: Hex; signature: Hex; prepared?: undefined }
+  | { ok: false; status: 400; error: string };
 
 export type VerifyTicketInput = {
   chainId: number;
@@ -155,6 +168,28 @@ export async function signTicket(input: SignTicketInput, deps: SignTicketDeps): 
   return { ok: true, wallet: smartWallet, hash, signature: wrapKernelSignature(ownerSignature) };
 }
 
+/** A signed-in browser session signs the Kernel typed data. The server wraps a matching owner signature. */
+export async function signSessionTicket(input: SignSessionTicketInput): Promise<SignSessionTicketResult> {
+  if (!isAddress(input.smartWallet)) return { ok: false, status: 400, error: "Invalid wallet address" };
+  const smartWallet = getAddress(input.smartWallet);
+  const hash = ticketDigest(input.fields, input.chainId);
+  const typedData = kernelSignTypedData(hash, input.chainId, smartWallet);
+  if (!input.ownerSignature) return { ok: true, prepared: true, hash, typedData };
+  if (!isHex(input.ownerSignature)) return { ok: false, status: 400, error: "Invalid signature" };
+  const signature = wrapKernelSignature(input.ownerSignature);
+  if (
+    !(await counterfactualKernelSignature({
+      digest: hash,
+      chainId: input.chainId,
+      wallet: smartWallet,
+      signature,
+    }))
+  ) {
+    return { ok: false, status: 400, error: "Invalid signature" };
+  }
+  return { ok: true, wallet: smartWallet, hash, signature };
+}
+
 export async function verifyTicket(input: VerifyTicketInput, deps: VerifyTicketDeps): Promise<VerifyTicketResult> {
   if (!isAddress(input.wallet)) return { ok: false, status: 400, error: "Invalid wallet address" };
   if (!isHex(input.signature)) return { ok: false, status: 400, error: "Invalid signature" };
@@ -190,18 +225,30 @@ export async function readTicketSignature(
   signature: Hex,
   chainId: number,
 ): Promise<Hex | "unavailable"> {
+  const client = getPublicClient(chainId);
+  let code: Hex | undefined;
   try {
-    return await getPublicClient(chainId).readContract({
-      address: wallet,
-      abi: isValidSignatureAbi,
-      functionName: "isValidSignature",
-      args: [hash, signature],
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (/revert|execution reverted|isValidSignature/i.test(message)) return "0xffffffff";
+    code = await client.getCode({ address: wallet });
+  } catch {
     return "unavailable";
   }
+  if (code && code !== "0x") {
+    try {
+      return await client.readContract({
+        address: wallet,
+        abi: isValidSignatureAbi,
+        functionName: "isValidSignature",
+        args: [hash, signature],
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/revert|execution reverted|isValidSignature/i.test(message)) return "0xffffffff";
+      return "unavailable";
+    }
+  }
+  return (await counterfactualKernelSignature({ digest: hash, chainId, wallet, signature }))
+    ? ERC1271_MAGIC
+    : "0xffffffff";
 }
 
 export async function privySignTypedData(input: {

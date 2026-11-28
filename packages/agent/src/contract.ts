@@ -367,10 +367,15 @@ export const ticketFieldsSchema = z
     "Total must equal the two stakes",
   );
 
-export const ticketSignSchema = z.object({
-  fields: ticketFieldsSchema,
-  authorizationSignature: z.string().trim().min(1).optional(),
-});
+export const ticketSignSchema = z
+  .object({
+    fields: ticketFieldsSchema,
+    authorizationSignature: z.string().trim().min(1).optional(),
+    ownerSignature: z.string().trim().min(1).optional(),
+  })
+  .refine((body) => !(body.authorizationSignature && body.ownerSignature), {
+    message: "Send one signature",
+  });
 
 export const ticketVerifySchema = z.object({
   wallet: z.string().trim().min(1),
