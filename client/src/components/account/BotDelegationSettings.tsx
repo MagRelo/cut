@@ -229,241 +229,245 @@ export function BotDelegationSettings() {
   }
 
   return (
-    <section className={accountPanelClassName} aria-labelledby="delegate-heading">
-      <AccountPanelHeading
-        id="delegate-heading"
-        icon={<CpuChipIcon className={accountPanelIconClassName} aria-hidden />}
-      >
-        AI Agents
-      </AccountPanelHeading>
-
-      <div className="max-w-3xl">
-        <p className={accountBodyClassName}>
-          You can use any AI agent (ChatGPT, Claude, Muse, Grok, etc.) to pilot your account. Here
-          are a few of the things it can do:
-        </p>
-        <ul className={`ml-4 mt-2 list-inside list-disc ${accountBodyClassName}`}>
-          <li>Research players & tournaments</li>
-          <li>Update your lineups & enter contests</li>
-          <li>Organize leagues</li>
-          <li>Make & settle side bets</li>
-        </ul>
-
-        <p className={`mt-3 ${accountBodyClassName}`}>
-          Just point your agent at "playthecut.com" and it will walk you through connecting your
-          account.
-        </p>
-
-        {/* <div
-          role="note"
-          aria-labelledby="delegate-warning"
-          className="my-6 border border-orange-500 px-4 py-3 sm:px-5"
+    <div className="space-y-4">
+      <section className={accountPanelClassName} aria-labelledby="delegate-heading">
+        <AccountPanelHeading
+          id="delegate-heading"
+          icon={<CpuChipIcon className={accountPanelIconClassName} aria-hidden />}
         >
-          <div className="flex items-start gap-3">
-            <ExclamationTriangleIcon
-              className="mt-0.5 h-5 w-5 shrink-0 text-orange-600"
-              aria-hidden
-            />
-            <div>
-              <h3 id="delegate-warning" className="text-sm font-semibold text-orange-600">
-                Warning - Experimental
-              </h3>
-              <p className="mt-1 text-sm leading-6 text-slate-800">
-                Bugs or a compromised agent could drain this wallet. Only use funds you can afford
-                to lose.
-              </p>
-            </div>
-          </div>
-        </div> */}
+          AI Agents
+        </AccountPanelHeading>
 
-        <hr className={accountPanelRuleClassName} />
-      </div>
+        <div className="max-w-3xl">
+          <p className={accountBodyClassName}>
+            You can use any AI agent (ChatGPT, Claude, Muse, Grok, etc.) to pilot your account. Here
+            are a few of the things it can do:
+          </p>
+          <ul className={`ml-4 mt-2 list-inside list-disc ${accountBodyClassName}`}>
+            <li>Research players & tournaments</li>
+            <li>Update your lineups & enter contests</li>
+            <li>Organize leagues</li>
+            <li>Make & settle side bets</li>
+          </ul>
 
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className={accountSectionTitleClassName}>Active Agents</h2>
-        <Button
-          type="button"
-          variant="neutral"
-          size="compact"
-          disabled={pending !== null || rows.length === 0}
-          onClick={() => setRevokeWarning(true)}
-        >
-          Revoke all
-        </Button>
-      </div>
-      <Transition show={revokeWarning} as={Fragment}>
-        <Dialog onClose={() => setRevokeWarning(false)} className="relative z-50">
-          <TransitionChild
-            as={Fragment}
-            enter="ease-out duration-200"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="ease-in duration-150"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
+          <p className={`mt-3 ${accountBodyClassName}`}>
+            Just point your agent at "playthecut.com" and it will walk you through connecting your
+            account.
+          </p>
+
+          {/* <div
+            role="note"
+            aria-labelledby="delegate-warning"
+            className="my-6 border border-orange-500 px-4 py-3 sm:px-5"
           >
-            <div className="fixed inset-0 bg-black/40" aria-hidden />
-          </TransitionChild>
-          <div className="fixed inset-0 flex items-center justify-center p-4">
-            <TransitionChild
-              as={Fragment}
-              enter="ease-out duration-200"
-              enterFrom="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-              enterTo="opacity-100 translate-y-0 sm:scale-100"
-              leave="ease-in duration-150"
-              leaveFrom="opacity-100 translate-y-0 sm:scale-100"
-              leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-            >
-              <DialogPanel className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-                <DialogTitle className="font-display text-lg font-semibold text-slate-900">
-                  Revoke agent access
-                </DialogTitle>
-                <p className="mt-2 text-sm leading-6 text-slate-800">
-                  This will revoke agent access. You can re-add an agent&apos;s access at any time.
-                </p>
-                <div className="mt-6 flex justify-end gap-3">
-                  <Button type="button" variant="neutral" onClick={() => setRevokeWarning(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="button" onClick={confirmRevoke}>
-                    Revoke access
-                  </Button>
-                </div>
-              </DialogPanel>
-            </TransitionChild>
-          </div>
-        </Dialog>
-      </Transition>
-
-      {delegates.isError ? <ErrorMessage message="Could not load agents" className="mt-4" /> : null}
-      {delegates.isSuccess || rows.length > 0 ? (
-        <ul aria-label="Agents" className="flex flex-col gap-3">
-          {rows.length === 0 ? (
-            <li className="py-3 pl-3 text-sm italic leading-6 text-slate-800">No active agents</li>
-          ) : (
-            rows.map((row) => (
-              <AgentItem
-                key={row.delegateAddress}
-                name={agentName(row)}
-                detail={agentDetail(row, sharedDays.has(calendarDay(row.createdAt)))}
-                status={agentStatus(row.status)}
-                action={
-                  row.status === "pending"
-                    ? {
-                        label: "Finish granting",
-                        busy: pending === "grant",
-                        disabled: pending !== null,
-                        onClick: () => {
-                          void run("grant", () => enable(row.delegateAddress));
-                        },
-                      }
-                    : undefined
-                }
+            <div className="flex items-start gap-3">
+              <ExclamationTriangleIcon
+                className="mt-0.5 h-5 w-5 shrink-0 text-orange-600"
+                aria-hidden
               />
-            ))
-          )}
-        </ul>
-      ) : null}
-      {revoking.length > 0 || (pendingRows.length > 0 && active.length === 0) ? (
-        <div className="mt-4">
+              <div>
+                <h3 id="delegate-warning" className="text-sm font-semibold text-orange-600">
+                  Warning - Experimental
+                </h3>
+                <p className="mt-1 text-sm leading-6 text-slate-800">
+                  Bugs or a compromised agent could drain this wallet. Only use funds you can afford
+                  to lose.
+                </p>
+              </div>
+            </div>
+          </div> */}
+
+          <hr className={accountPanelRuleClassName} />
+        </div>
+
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className={accountSectionTitleClassName}>Active Agents</h2>
           <Button
             type="button"
             variant="neutral"
-            disabled={pending !== null}
-            onClick={() => {
-              if (active.length > 0 || pendingRows.length > 0) {
-                setRevokeWarning(true);
-                return;
-              }
-              void run("remove", revokeAll);
-            }}
+            size="compact"
+            disabled={pending !== null || rows.length === 0}
+            onClick={() => setRevokeWarning(true)}
           >
-            {pending === "remove" ? "Removing…" : "Remove the key from the wallet"}
+            Revoke all
           </Button>
         </div>
-      ) : null}
-      {actionError ? <ErrorMessage message={actionError} className="mt-2" /> : null}
+        <Transition show={revokeWarning} as={Fragment}>
+          <Dialog onClose={() => setRevokeWarning(false)} className="relative z-50">
+            <TransitionChild
+              as={Fragment}
+              enter="ease-out duration-200"
+              enterFrom="opacity-0"
+              enterTo="opacity-100"
+              leave="ease-in duration-150"
+              leaveFrom="opacity-100"
+              leaveTo="opacity-0"
+            >
+              <div className="fixed inset-0 bg-black/40" aria-hidden />
+            </TransitionChild>
+            <div className="fixed inset-0 flex items-center justify-center p-4">
+              <TransitionChild
+                as={Fragment}
+                enter="ease-out duration-200"
+                enterFrom="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                enterTo="opacity-100 translate-y-0 sm:scale-100"
+                leave="ease-in duration-150"
+                leaveFrom="opacity-100 translate-y-0 sm:scale-100"
+                leaveTo="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+              >
+                <DialogPanel className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+                  <DialogTitle className="font-display text-lg font-semibold text-slate-900">
+                    Revoke agent access
+                  </DialogTitle>
+                  <p className="mt-2 text-sm leading-6 text-slate-800">
+                    This will revoke agent access. You can re-add an agent&apos;s access at any time.
+                  </p>
+                  <div className="mt-6 flex justify-end gap-3">
+                    <Button type="button" variant="neutral" onClick={() => setRevokeWarning(false)}>
+                      Cancel
+                    </Button>
+                    <Button type="button" onClick={confirmRevoke}>
+                      Revoke access
+                    </Button>
+                  </div>
+                </DialogPanel>
+              </TransitionChild>
+            </div>
+          </Dialog>
+        </Transition>
 
-      <hr className={accountPanelRuleClassName} />
-
-      <h2 className={accountSectionHeadingClassName}>Add an Agent</h2>
-
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!looksLikePublicKey(delegateInput)) {
-            setActionError(null);
-            setFieldError("Enter the agent's public key");
-            return;
-          }
-          const label = labelInput.trim();
-          void run(
-            "grant",
-            async () => {
-              await enable(delegateInput, label.length === 0 ? null : label.slice(0, 40));
-              setDelegateInput("");
-              setLabelInput("");
-            },
-            "field",
-          );
-        }}
-      >
-        <div className={accountFieldStackClassName}>
-          <div>
-            <label htmlFor="agent-public-key" className="block text-sm font-medium text-slate-900">
-              Ask your agent for its key, then paste it here:
-            </label>
-            <input
-              id="agent-public-key"
-              name="publicKey"
-              value={delegateInput}
-              onChange={(event) => onDelegateInput(event.target.value)}
-              onPaste={(event) => {
-                const text = event.clipboardData.getData("text");
-                if (!text.includes("\n")) return;
-                event.preventDefault();
-                const parsed = parseAgentPaste(text);
-                setDelegateInput(parsed.publicKey);
-                if (parsed.label) setLabelInput(parsed.label);
+        {delegates.isError ? <ErrorMessage message="Could not load agents" className="mt-4" /> : null}
+        {delegates.isSuccess || rows.length > 0 ? (
+          <ul aria-label="Agents" className="flex flex-col gap-3">
+            {rows.length === 0 ? (
+              <li className="py-3 pl-3 text-sm italic leading-6 text-slate-800">No active agents</li>
+            ) : (
+              rows.map((row) => (
+                <AgentItem
+                  key={row.delegateAddress}
+                  name={agentName(row)}
+                  detail={agentDetail(row, sharedDays.has(calendarDay(row.createdAt)))}
+                  status={agentStatus(row.status)}
+                  action={
+                    row.status === "pending"
+                      ? {
+                          label: "Finish granting",
+                          busy: pending === "grant",
+                          disabled: pending !== null,
+                          onClick: () => {
+                            void run("grant", () => enable(row.delegateAddress));
+                          },
+                        }
+                      : undefined
+                  }
+                />
+              ))
+            )}
+          </ul>
+        ) : null}
+        {revoking.length > 0 || (pendingRows.length > 0 && active.length === 0) ? (
+          <div className="mt-4">
+            <Button
+              type="button"
+              variant="neutral"
+              disabled={pending !== null}
+              onClick={() => {
+                if (active.length > 0 || pendingRows.length > 0) {
+                  setRevokeWarning(true);
+                  return;
+                }
+                void run("remove", revokeAll);
               }}
-              type="text"
-              placeholder="Agent Key"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-describedby="agent-public-key-note"
-              aria-invalid={fieldError ? true : undefined}
-              disabled={pending !== null}
-              className={`${accountFieldControlClassName} h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-slate-100`}
-            />
+            >
+              {pending === "remove" ? "Removing…" : "Remove the key from the wallet"}
+            </Button>
           </div>
-          <div>
-            <label htmlFor="agent-name" className="block text-sm font-medium text-slate-900">
-              Name
-            </label>
-            <input
-              id="agent-name"
-              name="label"
-              value={labelInput}
-              onChange={(event) => setLabelInput(event.target.value.slice(0, 40))}
-              type="text"
-              placeholder="Claude, Cursor, …"
-              maxLength={40}
-              autoComplete="off"
-              disabled={pending !== null}
-              className={`${accountFieldControlClassName} h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-slate-100`}
-            />
+        ) : null}
+        {actionError ? <ErrorMessage message={actionError} className="mt-2" /> : null}
+      </section>
+
+      <section className={accountPanelClassName} aria-labelledby="add-agent-heading">
+        <h2 id="add-agent-heading" className={accountSectionHeadingClassName}>
+          Add an Agent
+        </h2>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!looksLikePublicKey(delegateInput)) {
+              setActionError(null);
+              setFieldError("Enter the agent's public key");
+              return;
+            }
+            const label = labelInput.trim();
+            void run(
+              "grant",
+              async () => {
+                await enable(delegateInput, label.length === 0 ? null : label.slice(0, 40));
+                setDelegateInput("");
+                setLabelInput("");
+              },
+              "field",
+            );
+          }}
+        >
+          <div className={accountFieldStackClassName}>
+            <div>
+              <label htmlFor="agent-public-key" className="block text-sm font-medium text-slate-900">
+                Ask your agent for its key, then paste it here:
+              </label>
+              <input
+                id="agent-public-key"
+                name="publicKey"
+                value={delegateInput}
+                onChange={(event) => onDelegateInput(event.target.value)}
+                onPaste={(event) => {
+                  const text = event.clipboardData.getData("text");
+                  if (!text.includes("\n")) return;
+                  event.preventDefault();
+                  const parsed = parseAgentPaste(text);
+                  setDelegateInput(parsed.publicKey);
+                  if (parsed.label) setLabelInput(parsed.label);
+                }}
+                type="text"
+                placeholder="Agent Key"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                aria-describedby="agent-public-key-note"
+                aria-invalid={fieldError ? true : undefined}
+                disabled={pending !== null}
+                className={`${accountFieldControlClassName} h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-slate-100`}
+              />
+            </div>
+            <div>
+              <label htmlFor="agent-name" className="block text-sm font-medium text-slate-900">
+                Name
+              </label>
+              <input
+                id="agent-name"
+                name="label"
+                value={labelInput}
+                onChange={(event) => setLabelInput(event.target.value.slice(0, 40))}
+                type="text"
+                placeholder="Claude, Cursor, …"
+                maxLength={40}
+                autoComplete="off"
+                disabled={pending !== null}
+                className={`${accountFieldControlClassName} h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-slate-100`}
+              />
+            </div>
           </div>
-        </div>
-        <Button type="submit" disabled={pending !== null} className="mt-3 w-full sm:w-auto">
-          {pending === "grant" ? "Granting…" : "Grant full access"}
-        </Button>
-        <p id="agent-public-key-note" className="mt-2 text-xs leading-5 text-slate-500">
-          This key can send {defaultPaymentTokenSymbol()}, enter a paid contest, create a paid
-          contest, and send messages. Double-check the public key before granting access.
-        </p>
-        {fieldError ? <ErrorMessage message={fieldError} className="mt-2" /> : null}
-      </form>
-    </section>
+          <Button type="submit" disabled={pending !== null} className="mt-3 w-full sm:w-auto">
+            {pending === "grant" ? "Granting…" : "Grant full access"}
+          </Button>
+          <p id="agent-public-key-note" className="mt-2 text-xs leading-5 text-slate-500">
+            This key can send {defaultPaymentTokenSymbol()}, enter a paid contest, create a paid
+            contest, and send messages. Double-check the public key before granting access.
+          </p>
+          {fieldError ? <ErrorMessage message={fieldError} className="mt-2" /> : null}
+        </form>
+      </section>
+    </div>
   );
 }

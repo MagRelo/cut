@@ -2,22 +2,6 @@ import { isAddress } from "viem";
 
 export type FundPageTab = "send" | "deposit" | "activity";
 
-const TAB_INDEX: Record<Exclude<FundPageTab, "activity">, number> = {
-  deposit: 0,
-  send: 1,
-};
-
-const TAB_BY_INDEX: Array<Exclude<FundPageTab, "activity">> = ["deposit", "send"];
-
-export function fundPageTabIndex(tab: FundPageTab): number {
-  if (tab === "activity") return 0;
-  return TAB_INDEX[tab];
-}
-
-export function fundPageTabFromIndex(index: number): FundPageTab {
-  return TAB_BY_INDEX[index] ?? "deposit";
-}
-
 export function buildFundSendUrl(
   recipient: string,
   origin: string = typeof window !== "undefined" ? window.location.origin : "",
