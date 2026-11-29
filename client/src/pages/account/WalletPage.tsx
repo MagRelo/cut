@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { ExclamationTriangleIcon, WalletIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, ExclamationTriangleIcon, WalletIcon } from "@heroicons/react/24/outline";
 import { Breadcrumbs } from "../../components/common/Breadcrumbs";
 import {
   AccountPanelHeading,
@@ -90,7 +90,11 @@ export function WalletPage() {
         </div>
 
         <section id="send" ref={sendSectionRef} className={`${accountPanelClassName} scroll-mt-20`}>
-          <h2 className={accountSectionHeadingClassName}>Send USDC</h2>
+          <AccountPanelHeading
+            icon={<ArrowRightIcon className={accountPanelIconClassName} aria-hidden />}
+          >
+            Send USDC
+          </AccountPanelHeading>
           <Send
             initialRecipientAddress={recipient ?? undefined}
             lockRecipient={Boolean(recipient)}
