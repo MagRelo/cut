@@ -187,15 +187,15 @@ function bucketDirectoryEvent(event: EventWithSport): "upcoming" | "live" | "pas
   return "upcoming";
 }
 
-/** Only upcoming weeks can appear before any contest exists. */
-function shouldListDirectoryEvent(
-  event: EventWithSport,
-  contestCount: number,
-  now = new Date(),
-): boolean {
+/**
+ * Upcoming and live events appear only while `isActive`.
+ * A completed event stays on the directory when it has contests, including after it is no longer active.
+ */
+function shouldListDirectoryEvent(event: EventWithSport, contestCount: number): boolean {
+  if (bucketDirectoryEvent(event) === "past") return contestCount > 0;
+  if (!event.isActive) return false;
   if (contestCount > 0) return true;
-  if (bucketDirectoryEvent(event) !== "upcoming") return false;
-  return event.isActive || eventEndDate(event).getTime() >= now.getTime();
+  return bucketDirectoryEvent(event) === "upcoming";
 }
 
 export async function listContestDirectory(

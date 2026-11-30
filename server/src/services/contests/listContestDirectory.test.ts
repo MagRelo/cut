@@ -240,6 +240,49 @@ describe("listContestDirectory", () => {
     expect(directory.past).toEqual([]);
   });
 
+  it("omits an inactive upcoming event even when it has a contest", async () => {
+    const event = {
+      ...golfEvent({
+        name: "Grant Thornton Invitational",
+        status: "NOT_STARTED",
+        startDate: "2026-12-11T13:00:00.000Z",
+        endDate: "2026-12-13T23:00:00.000Z",
+      }),
+      id: "event-next",
+      isActive: false,
+    };
+    findMany.mockResolvedValue([contestRow(event)]);
+    findEvents.mockResolvedValue([event]);
+
+    const directory = await listContestDirectory(null, "all");
+
+    expect(directory.upcoming).toEqual([]);
+    expect(directory.live).toEqual([]);
+    expect(directory.past).toEqual([]);
+  });
+
+  it("lists a completed inactive event that has contests", async () => {
+    const event = {
+      ...golfEvent({
+        name: "The RSM Classic",
+        status: "COMPLETED",
+        startDate: "2026-11-19T12:00:00.000Z",
+        endDate: "2026-11-22T22:00:00.000Z",
+      }),
+      isActive: false,
+    };
+    findMany.mockResolvedValue([contestRow(event, { status: "SETTLED" })]);
+    findEvents.mockResolvedValue([event]);
+
+    const directory = await listContestDirectory(null, "all");
+
+    expect(directory.upcoming).toEqual([]);
+    expect(directory.live).toEqual([]);
+    expect(directory.past).toHaveLength(1);
+    expect(directory.past[0]?.event.name).toBe("The RSM Classic");
+    expect(directory.past[0]?.contests).toHaveLength(1);
+  });
+
   it("omits inactive stub events whose dates have already passed", async () => {
     findMany.mockResolvedValue([]);
     findEvents.mockResolvedValue([
