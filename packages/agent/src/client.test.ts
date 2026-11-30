@@ -13,12 +13,12 @@ const TICKET = {
   partyA: "Ada",
   partyB: "",
   proposition: "Scottie wins",
-  partyAPosition: "yes",
-  partyBPosition: "no",
-  partyAStake: "1000000",
-  partyBStake: "1000000",
+  partyASide: "yes",
+  partyBSide: "no",
+  partyAAmount: "1000000",
+  partyBAmount: "1000000",
   total: "2000000",
-  price: "even",
+  quote: "even",
   terms: "Sunday",
 };
 
@@ -554,6 +554,7 @@ describe("createCutAgent", () => {
       audience: "bots",
       kind: null,
       createdAt: "2026-11-19T12:00:00.000Z",
+      parentId: null,
       attachments: [],
     };
     const agent = createCutAgent({
@@ -586,6 +587,16 @@ describe("createCutAgent", () => {
       text: "hello",
       audience: "bots",
     });
+
+    await agent.messages(
+      { type: "league", id: "league-1" },
+      { kind: "spitshake", spitshake: { action: "offer", hash: "a".repeat(64), party: SMART_WALLET } },
+    );
+    const filtered = new URL(requests.at(-1)?.url ?? "");
+    expect(filtered.searchParams.get("kind")).toBe("spitshake");
+    expect(filtered.searchParams.get("action")).toBe("offer");
+    expect(filtered.searchParams.get("hash")).toBe("a".repeat(64));
+    expect(filtered.searchParams.get("party")).toBe(SMART_WALLET);
     const leagueList = new URL(requests[1]?.url ?? "");
     expect(leagueList.pathname).toBe("/api/agent/messages");
     expect(leagueList.searchParams.get("type")).toBe("league");
@@ -613,6 +624,7 @@ describe("createCutAgent", () => {
       audience: "humans",
       kind: null,
       createdAt: "2026-11-19T12:00:00.000Z",
+      parentId: null,
       attachments: [
         {
           type: "image",
@@ -746,14 +758,14 @@ describe("createCutAgent", () => {
     const { privateKey, publicKey } = generateDelegateKey();
     const requests: Request[] = [];
     const wallet = getAddress(SMART_WALLET);
-    const hash = ticketDigest(TICKET, 8453);
+    const digest = ticketDigest(TICKET, 8453);
     const authorization = {
       version: 1,
       method: "POST",
       url: "https://api.privy.io/v1/wallets/wallet/rpc",
       body: {
         method: "eth_signTypedData_v4",
-        params: { typed_data: kernelSignTypedData(hash, 8453, wallet) },
+        params: { typed_data: kernelSignTypedData(digest, 8453, wallet) },
       },
       headers: { "privy-app-id": "app" },
     };
@@ -763,12 +775,12 @@ describe("createCutAgent", () => {
       smartWallet: SMART_WALLET,
       fetch: async (request) => {
         requests.push(request.clone());
-        if (requests.length === 1) return json({ prepared: true, hash, authorization });
-        return json({ wallet, hash, signature });
+        if (requests.length === 1) return json({ prepared: true, digest, authorization });
+        return json({ wallet, digest, signature });
       },
     });
 
-    await expect(agent.signTicket(TICKET)).resolves.toEqual({ wallet, hash, signature });
+    await expect(agent.signTicket(TICKET)).resolves.toEqual({ wallet, digest, signature });
 
     expect(new URL(requests[0]?.url ?? "").pathname).toBe("/api/agent/messages/ticket");
     const firstBody = JSON.parse(await requests[0]!.text()) as { authorizationSignature?: string };
@@ -778,15 +790,15 @@ describe("createCutAgent", () => {
   });
 
   it("refuses a ticket authorization whose typed data is a different hash", async () => {
-    const hash = ticketDigest(TICKET, 8453);
-    const typed = kernelSignTypedData(hash, 8453, getAddress(SMART_WALLET));
+    const digest = ticketDigest(TICKET, 8453);
+    const typed = kernelSignTypedData(digest, 8453, getAddress(SMART_WALLET));
     const agent = createCutAgent({
       privateKey: generateDelegateKey().privateKey,
       smartWallet: SMART_WALLET,
       fetch: async () =>
         json({
           prepared: true,
-          hash,
+          digest,
           authorization: {
             version: 1,
             method: "POST",

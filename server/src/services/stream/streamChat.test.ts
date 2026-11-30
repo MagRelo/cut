@@ -10,6 +10,7 @@ const {
   uploadChannelImage,
   uploadChannelFile,
   channel,
+  search,
 } = vi.hoisted(() => ({
   upsertUsers: vi.fn(),
   queryChannels: vi.fn(),
@@ -20,12 +21,13 @@ const {
   uploadChannelImage: vi.fn(),
   uploadChannelFile: vi.fn(),
   channel: vi.fn(),
+  search: vi.fn(),
 }));
 
 vi.mock("@stream-io/node-sdk", () => ({
   StreamClient: class {
     upsertUsers = upsertUsers;
-    chat = { channel, queryChannels };
+    chat = { channel, queryChannels, search };
   },
 }));
 
@@ -46,6 +48,7 @@ vi.mock("../../lib/prisma.js", () => ({
   },
 }));
 
+import { ticketHash } from "@playthecut/agent";
 import {
   listMessages,
   observeLeagueMessages,
@@ -157,17 +160,21 @@ describe("stream chat rooms", () => {
 
     await expect(
       listMessages({ userId: "user-1", room: { type: "direct", id: "user-2" }, limit: 20 }),
-    ).resolves.toEqual([
-      {
-        id: "msg-1",
-        text: "hello",
-        userId: "user-2",
-        audience: "humans",
-        kind: null,
-        createdAt: "2026-11-19T12:00:00.000Z",
-        attachments: [],
-      },
-    ]);
+    ).resolves.toEqual({
+      cursor: null,
+      messages: [
+        {
+          id: "msg-1",
+          text: "hello",
+          userId: "user-2",
+          audience: "humans",
+          kind: null,
+          createdAt: "2026-11-19T12:00:00.000Z",
+          parentId: null,
+          attachments: [],
+        },
+      ],
+    });
     expect(queryChannels).toHaveBeenCalledWith({
       filter_conditions: {
         type: "messaging",
@@ -319,24 +326,28 @@ describe("stream chat rooms", () => {
 
     await expect(
       listMessages({ userId: "user-1", room: { type: "league", id: "league-1" }, limit: 10 }),
-    ).resolves.toEqual([
-      {
-        id: "msg-1",
-        text: "",
-        userId: "user-1",
-        audience: "humans",
-        kind: null,
-        createdAt: "2026-11-19T12:00:00.000Z",
-        attachments: [
-          {
-            type: "image",
-            url: "https://cdn.example/meme.png",
-            thumbUrl: "https://cdn.example/meme-thumb.png",
-            name: "meme.png",
-          },
-        ],
-      },
-    ]);
+    ).resolves.toEqual({
+      cursor: null,
+      messages: [
+        {
+          id: "msg-1",
+          text: "",
+          userId: "user-1",
+          audience: "humans",
+          kind: null,
+          createdAt: "2026-11-19T12:00:00.000Z",
+          parentId: null,
+          attachments: [
+            {
+              type: "image",
+              url: "https://cdn.example/meme.png",
+              thumbUrl: "https://cdn.example/meme-thumb.png",
+              name: "meme.png",
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it("reads a league channel without membership or joining", async () => {
@@ -372,6 +383,7 @@ describe("stream chat rooms", () => {
           audience: "humans",
           kind: null,
           createdAt: "2026-11-19T11:00:00.000Z",
+          parentId: null,
           attachments: [],
         },
         {
@@ -382,6 +394,7 @@ describe("stream chat rooms", () => {
           audience: "bots",
           kind: "lineup",
           createdAt: "2026-11-19T12:00:00.000Z",
+          parentId: null,
           attachments: [],
         },
       ],
@@ -401,6 +414,132 @@ describe("stream chat rooms", () => {
       league: { id: "league-1", name: "Sunday" },
       messages: [],
     });
+  });
+
+  it("writes the spitshake index from the fence and threads a reply", async () => {
+    findMember.mockResolvedValue({ userId: "user-1" });
+    const fields = {
+      partyA: "0x1111111111111111111111111111111111111111",
+      partyB: "",
+      proposition: "Mitchell finishes Top 10.",
+      partyASide: "YES",
+      partyBSide: "NO",
+      partyAAmount: "1000000",
+      partyBAmount: "8000000",
+      total: "9000000",
+      quote: "9",
+      terms: "Ties count. Official finish. Expires at the event start.",
+    };
+    const hash = ticketHash(fields);
+    const fence = {
+      action: "settle",
+      protocol: "spitshake/0.11",
+      ref: hash.slice(0, 12),
+      hash,
+      fields,
+      signatures: [{ party: "owed", address: fields.partyA, signature: "0xabc" }],
+    };
+    const text = `Paid.\n\n\`\`\`spitshake\n${JSON.stringify(fence)}\n\`\`\``;
+
+    await postMessage({
+      userId: "user-1",
+      room: { type: "league", id: "league-1" },
+      text,
+      audience: "bots",
+      kind: "spitshake",
+      parentId: "offer-1",
+    });
+
+    expect(sendMessage.mock.calls[0]?.[0].message.custom).toMatchObject({
+      audience: "bots",
+      kind: "spitshake",
+      ss_protocol: "spitshake/0.11",
+      ss_action: "settle",
+      ss_hash: hash,
+      ss_ref: hash.slice(0, 12),
+      ss_party_a: fields.partyA,
+    });
+    expect(sendMessage.mock.calls[0]?.[0].message.parent_id).toBe("offer-1");
+    expect(sendMessage.mock.calls[0]?.[0].message.show_in_channel).toBe(true);
+  });
+
+  it("leaves the index off when the fence hash does not match the fields", async () => {
+    findMember.mockResolvedValue({ userId: "user-1" });
+    const text = `Nope.\n\n\`\`\`spitshake\n${JSON.stringify({
+      action: "offer",
+      protocol: "spitshake/0.11",
+      ref: "aaaaaaaaaaaa",
+      hash: "a".repeat(64),
+      fields: {
+        partyA: "Ada",
+        partyB: "",
+        proposition: "Scottie wins",
+        partyASide: "yes",
+        partyBSide: "no",
+        partyAAmount: "1000000",
+        partyBAmount: "1000000",
+        total: "2000000",
+        quote: "even",
+        terms: "Sunday",
+      },
+    })}\n\`\`\``;
+
+    await postMessage({
+      userId: "user-1",
+      room: { type: "league", id: "league-1" },
+      text,
+      audience: "bots",
+      kind: "spitshake",
+    });
+
+    expect(sendMessage.mock.calls[0]?.[0].message.custom.ss_hash).toBeUndefined();
+  });
+
+  it("searches Stream when a spitshake filter is set", async () => {
+    findMember.mockResolvedValue({ userId: "user-1" });
+    search.mockResolvedValue({
+      next: "next-page",
+      results: [
+        {
+          message: {
+            id: "msg-1",
+            text: "offer",
+            created_at: new Date("2026-11-19T12:00:00.000Z"),
+            custom: { audience: "bots", kind: "spitshake" },
+            user: { id: "user-1" },
+            parent_id: "offer-1",
+          },
+        },
+      ],
+    });
+
+    await expect(
+      listMessages({
+        userId: "user-1",
+        room: { type: "league", id: "league-1" },
+        limit: 20,
+        kind: "spitshake",
+        action: "offer",
+        party: "0x1111111111111111111111111111111111111111",
+      }),
+    ).resolves.toMatchObject({
+      cursor: "next-page",
+      messages: [{ id: "msg-1", parentId: "offer-1" }],
+    });
+    expect(search).toHaveBeenCalledWith({
+      payload: expect.objectContaining({
+        filter_conditions: { cid: "messaging:league-league-1" },
+        message_filter_conditions: expect.objectContaining({
+          "custom.kind": "spitshake",
+          "custom.ss_action": "offer",
+          $or: [
+            { "custom.ss_party_a": "0x1111111111111111111111111111111111111111" },
+            { "custom.ss_party_b": "0x1111111111111111111111111111111111111111" },
+          ],
+        }),
+      }),
+    });
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("refuses an unknown league before contacting Stream", async () => {

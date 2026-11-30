@@ -2,6 +2,7 @@ import {
   generateDelegateKey,
   kernelSignTypedData,
   kernelWalletAddress,
+  settlementDigest,
   signPayload,
   ticketDigest,
   wrapKernelSignature,
@@ -10,7 +11,15 @@ import { getAddress, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeQuorumApproval } from "./quorumApproval.js";
-import { readTicketSignature, signSessionTicket, signTicket, verifyTicket, type SignTicketDeps } from "./ticketSignature.js";
+import {
+  readTicketSignature,
+  signSessionTicket,
+  signSettlement,
+  signTicket,
+  verifySettlement,
+  verifyTicket,
+  type SignTicketDeps,
+} from "./ticketSignature.js";
 
 const { publicClient } = vi.hoisted(() => ({
   publicClient: {
@@ -34,12 +43,12 @@ const FIELDS = {
   partyA: "Ada",
   partyB: "",
   proposition: "Scottie wins",
-  partyAPosition: "yes",
-  partyBPosition: "no",
-  partyAStake: "1000000",
-  partyBStake: "1000000",
+  partyASide: "yes",
+  partyBSide: "no",
+  partyAAmount: "1000000",
+  partyBAmount: "1000000",
   total: "2000000",
-  price: "even",
+  quote: "even",
   terms: "Sunday",
 };
 
@@ -145,6 +154,39 @@ describe("signTicket", () => {
     );
     expect(result).toEqual({ ok: false, status: 502, error: "This wallet cannot sign a ticket" });
     expect(used.signTypedData).not.toHaveBeenCalled();
+  });
+});
+
+describe("signSettlement", () => {
+  const envelope = "a".repeat(64);
+
+  it("asks Privy to sign the Settlement digest", async () => {
+    const used = deps();
+    const first = await signSettlement(
+      { chainId: CHAIN_ID, smartWallet: WALLET, signer: KEY.publicKey, hash: envelope },
+      used,
+    );
+    const hash = settlementDigest({ hash: envelope }, CHAIN_ID);
+    expect(first).toMatchObject({ ok: true, prepared: true, hash });
+    expect(hash).not.toBe(ticketDigest(FIELDS, CHAIN_ID));
+  });
+});
+
+describe("verifySettlement", () => {
+  it("checks isValidSignature against the Settlement digest", async () => {
+    const envelope = "b".repeat(64);
+    const isValidSignature = vi.fn(async () => MAGIC);
+    const result = await verifySettlement(
+      { chainId: CHAIN_ID, wallet: OTHER, hash: envelope, signature: wrapKernelSignature(OWNER) },
+      { isValidSignature },
+    );
+    expect(result).toEqual({ ok: true, valid: true });
+    expect(isValidSignature).toHaveBeenCalledWith(
+      OTHER,
+      settlementDigest({ hash: envelope }, CHAIN_ID),
+      wrapKernelSignature(OWNER),
+      CHAIN_ID,
+    );
   });
 });
 

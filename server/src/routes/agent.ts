@@ -2,8 +2,12 @@ import { Hono } from "hono";
 import {
   agentProfileSchema,
   messagePostSchema,
+  resolutionSignSchema,
+  resolutionVerifySchema,
   roomAudienceSchema,
   roomRefSchema,
+  settlementSignSchema,
+  settlementVerifySchema,
   ticketSignSchema,
   ticketVerifySchema,
 } from "@playthecut/agent/contract";
@@ -37,9 +41,17 @@ import {
   privySignTypedData,
   readKernelDomain,
   readTicketSignature,
+  signResolution,
+  signSessionResolution,
+  signSessionSettlement,
   signSessionTicket,
+  signSettlement,
   signTicket,
+  verifyResolution,
+  verifySettlement,
   verifyTicket,
+  type SignSessionTicketResult,
+  type SignTicketResult,
 } from "../services/bot/ticketSignature.js";
 
 const agentRouter = new Hono();
@@ -195,6 +207,7 @@ agentRouter.post("/messages", requireAuth, async (c) => {
       text: formText(body.text) ?? "",
       ...(formText(body.audience) ? { audience: formText(body.audience) } : {}),
       ...(formText(body.kind) ? { kind: formText(body.kind) } : {}),
+      ...(formText(body.parentId) ? { parentId: formText(body.parentId) } : {}),
       ...(attachments !== undefined ? { attachments } : {}),
     };
   } else {
@@ -212,6 +225,7 @@ agentRouter.post("/messages", requireAuth, async (c) => {
       text: parsed.data.text,
       audience: parsed.data.audience ?? "humans",
       ...(parsed.data.kind ? { kind: parsed.data.kind } : {}),
+      ...(parsed.data.parentId ? { parentId: parsed.data.parentId } : {}),
       ...(parsed.data.attachments
         ? {
             attachments: parsed.data.attachments.map((item) => ({
@@ -240,43 +254,64 @@ function requestSigner(c: { get: (key: "signer") => string | null }): string | n
   }
 }
 
+const signDeps = () => ({
+  findDelegate: createBotActionDeps().findDelegate,
+  readDomain: readKernelDomain,
+  signTypedData: privySignTypedData,
+});
+
+function signResponse(c: { json: (body: unknown, status?: number) => Response }, result: SignTicketResult | SignSessionTicketResult) {
+  if (!result.ok) return c.json({ error: result.error }, result.status);
+  if (result.prepared && "authorization" in result) {
+    return c.json({ prepared: true, digest: result.hash, authorization: result.authorization });
+  }
+  if (result.prepared && "typedData" in result) {
+    return c.json({ prepared: true, digest: result.hash, typedData: result.typedData });
+  }
+  return c.json({ wallet: result.wallet, digest: result.hash, signature: result.signature });
+}
+
+async function signedStruct(
+  c: Parameters<typeof requestSigner>[0] & { json: (body: unknown, status?: number) => Response; get: (key: "user") => { userId: string; address: string; chainId: number } },
+  parsed: { authorizationSignature?: string | undefined; ownerSignature?: string | undefined },
+  run: {
+    session: (ownerSignature?: string) => Promise<SignSessionTicketResult>;
+    delegate: (signer: string, authorizationSignature?: string) => Promise<SignTicketResult>;
+  },
+) {
+  const signer = requestSigner(c);
+  if (!signer) {
+    if (parsed.authorizationSignature) return c.json({ error: "A signature is required" }, 400);
+    return signResponse(c, await run.session(parsed.ownerSignature));
+  }
+  if (parsed.ownerSignature) return c.json({ error: "Invalid request body" }, 400);
+  return signResponse(c, await run.delegate(signer, parsed.authorizationSignature));
+}
+
 agentRouter.post("/messages/ticket", requireAuth, async (c) => {
   const parsed = ticketSignSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
-  const signer = requestSigner(c);
   const who = actor(c);
-  if (!signer) {
-    if (parsed.data.authorizationSignature) return c.json({ error: "A signature is required" }, 400);
-    const session = await signSessionTicket({
-      chainId: who.chainId,
-      smartWallet: who.address,
-      fields: parsed.data.fields,
-      ...(parsed.data.ownerSignature ? { ownerSignature: parsed.data.ownerSignature } : {}),
-    });
-    if (!session.ok) return c.json({ error: session.error }, session.status);
-    if (session.prepared) return c.json({ prepared: true, hash: session.hash, typedData: session.typedData });
-    return c.json({ wallet: session.wallet, hash: session.hash, signature: session.signature });
-  }
-  if (parsed.data.ownerSignature) return c.json({ error: "Invalid request body" }, 400);
-  const result = await signTicket(
-    {
-      chainId: who.chainId,
-      smartWallet: who.address,
-      signer,
-      fields: parsed.data.fields,
-      ...(parsed.data.authorizationSignature
-        ? { authorizationSignature: parsed.data.authorizationSignature }
-        : {}),
-    },
-    {
-      findDelegate: createBotActionDeps().findDelegate,
-      readDomain: readKernelDomain,
-      signTypedData: privySignTypedData,
-    },
-  );
-  if (!result.ok) return c.json({ error: result.error }, result.status);
-  if (result.prepared) return c.json({ prepared: true, hash: result.hash, authorization: result.authorization });
-  return c.json({ wallet: result.wallet, hash: result.hash, signature: result.signature });
+  return signedStruct(c, parsed.data, {
+    session: (ownerSignature) =>
+      signSessionTicket({
+        chainId: who.chainId,
+        smartWallet: who.address,
+        fields: parsed.data.fields,
+        ...(ownerSignature ? { ownerSignature } : {}),
+      }),
+    delegate: (signer, authorizationSignature) =>
+      signTicket(
+        {
+          chainId: who.chainId,
+          smartWallet: who.address,
+          signer,
+          fields: parsed.data.fields,
+          ...(authorizationSignature ? { authorizationSignature } : {}),
+        },
+        signDeps(),
+      ),
+  });
 });
 
 agentRouter.post("/messages/ticket/verify", requireAuth, async (c) => {
@@ -295,6 +330,100 @@ agentRouter.post("/messages/ticket/verify", requireAuth, async (c) => {
   return c.json({ valid: result.valid });
 });
 
+agentRouter.post("/messages/settlement", requireAuth, async (c) => {
+  const parsed = settlementSignSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
+  const who = actor(c);
+  return signedStruct(c, parsed.data, {
+    session: (ownerSignature) =>
+      signSessionSettlement({
+        chainId: who.chainId,
+        smartWallet: who.address,
+        hash: parsed.data.hash,
+        ...(ownerSignature ? { ownerSignature } : {}),
+      }),
+    delegate: (signer, authorizationSignature) =>
+      signSettlement(
+        {
+          chainId: who.chainId,
+          smartWallet: who.address,
+          signer,
+          hash: parsed.data.hash,
+          ...(authorizationSignature ? { authorizationSignature } : {}),
+        },
+        signDeps(),
+      ),
+  });
+});
+
+agentRouter.post("/messages/settlement/verify", requireAuth, async (c) => {
+  const parsed = settlementVerifySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
+  const result = await verifySettlement(
+    {
+      chainId: actor(c).chainId,
+      wallet: parsed.data.wallet,
+      hash: parsed.data.hash,
+      signature: parsed.data.signature,
+    },
+    { isValidSignature: readTicketSignature },
+  );
+  if (!result.ok) return c.json({ error: result.error }, result.status);
+  return c.json({ valid: result.valid });
+});
+
+agentRouter.post("/messages/resolution", requireAuth, async (c) => {
+  const parsed = resolutionSignSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
+  const who = actor(c);
+  return signedStruct(c, parsed.data, {
+    session: (ownerSignature) =>
+      signSessionResolution({
+        chainId: who.chainId,
+        smartWallet: who.address,
+        fields: parsed.data,
+        ...(ownerSignature ? { ownerSignature } : {}),
+      }),
+    delegate: (signer, authorizationSignature) =>
+      signResolution(
+        {
+          chainId: who.chainId,
+          smartWallet: who.address,
+          signer,
+          fields: {
+            hash: parsed.data.hash,
+            question: parsed.data.question,
+            tally: parsed.data.tally,
+            decision: parsed.data.decision,
+          },
+          ...(authorizationSignature ? { authorizationSignature } : {}),
+        },
+        signDeps(),
+      ),
+  });
+});
+
+agentRouter.post("/messages/resolution/verify", requireAuth, async (c) => {
+  const parsed = resolutionVerifySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
+  const result = await verifyResolution(
+    {
+      chainId: actor(c).chainId,
+      wallet: parsed.data.wallet,
+      fields: {
+        hash: parsed.data.hash,
+        question: parsed.data.question,
+        tally: parsed.data.tally,
+        decision: parsed.data.decision,
+      },
+      signature: parsed.data.signature,
+    },
+    { isValidSignature: readTicketSignature },
+  );
+  if (!result.ok) return c.json({ error: result.error }, result.status);
+  return c.json({ valid: result.valid });
+});
+
 agentRouter.get("/messages", requireAuth, async (c) => {
   const room = roomRefSchema.safeParse({ type: c.req.query("type"), id: c.req.query("id") });
   if (!room.success) return c.json({ error: "Invalid room" }, 400);
@@ -304,14 +433,34 @@ agentRouter.get("/messages", requireAuth, async (c) => {
   const audienceRaw = c.req.query("audience");
   const audience = audienceOf(audienceRaw);
   if (audienceRaw && !audience) return c.json({ error: "Invalid audience" }, 400);
+  const hash = c.req.query("hash");
+  if (hash && !/^[0-9a-f]{64}$/.test(hash)) return c.json({ error: "Invalid hash" }, 400);
+  const before = c.req.query("before");
+  const after = c.req.query("after");
+  if ((before && !Number.isFinite(Date.parse(before))) || (after && !Number.isFinite(Date.parse(after)))) {
+    return c.json({ error: "Invalid cursor" }, 400);
+  }
+  const kind = c.req.query("kind");
+  const action = c.req.query("action");
+  const party = c.req.query("party");
+  const parentId = c.req.query("parentId");
+  const cursor = c.req.query("cursor");
   try {
-    const messages = await listMessages({
+    const found = await listMessages({
       userId: actor(c).userId,
       room: room.data,
       limit: clampMessageLimit(c.req.query("limit")),
       ...(audience ? { audience } : {}),
+      ...(kind ? { kind } : {}),
+      ...(action ? { action } : {}),
+      ...(hash ? { hash } : {}),
+      ...(party ? { party } : {}),
+      ...(parentId ? { parentId } : {}),
+      ...(before ? { before } : {}),
+      ...(after ? { after } : {}),
+      ...(cursor ? { cursor } : {}),
     });
-    return c.json({ messages });
+    return c.json({ messages: found.messages, ...(found.cursor ? { cursor: found.cursor } : {}) });
   } catch (error) {
     const mapped = roomFailure(error);
     if (mapped) return c.json(mapped.body, mapped.status);

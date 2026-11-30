@@ -321,6 +321,7 @@ export const messagePostSchema = z.object({
   text: z.string().trim().max(2000, "Message text is too long").optional().default(""),
   audience: roomAudienceSchema.optional(),
   kind: z.string().trim().min(1).max(64).optional(),
+  parentId: z.string().trim().min(1).max(128).optional(),
   attachments: z.array(roomAttachmentInputSchema).max(10).optional(),
 });
 
@@ -341,12 +342,28 @@ export type RoomMessage = {
   audience: RoomAudience;
   kind: string | null;
   createdAt: string;
+  parentId: string | null;
   attachments: RoomAttachment[];
 };
 
-const ticketStakeSchema = z.union([
-  z.number().int().nonnegative().refine((value) => Number.isSafeInteger(value), "Stake is too large"),
-  z.string().regex(/^(0|[1-9]\d*)$/, "Stake must be a whole number of base units"),
+export type MessageListInput = {
+  limit?: number;
+  audience?: RoomAudience;
+  kind?: string;
+  parentId?: string;
+  before?: string;
+  after?: string;
+  cursor?: string;
+  spitshake?: {
+    action?: string;
+    hash?: string;
+    party?: string;
+  };
+};
+
+const ticketAmountSchema = z.union([
+  z.number().int().nonnegative().refine((value) => Number.isSafeInteger(value), "Amount is too large"),
+  z.string().regex(/^(0|[1-9]\d*)$/, "Amount must be a whole number of base units"),
 ]).transform((value) => (typeof value === "number" ? String(value) : value));
 
 export const ticketFieldsSchema = z
@@ -354,17 +371,17 @@ export const ticketFieldsSchema = z
     partyA: z.string().trim().min(1).max(200),
     partyB: z.string().max(200),
     proposition: z.string().trim().min(1).max(500),
-    partyAPosition: z.string().trim().min(1).max(80),
-    partyBPosition: z.string().trim().min(1).max(80),
-    partyAStake: ticketStakeSchema,
-    partyBStake: ticketStakeSchema,
-    total: ticketStakeSchema,
-    price: z.string().trim().min(1).max(80),
+    partyASide: z.string().trim().min(1).max(80),
+    partyBSide: z.string().trim().min(1).max(80),
+    partyAAmount: ticketAmountSchema,
+    partyBAmount: ticketAmountSchema,
+    total: ticketAmountSchema,
+    quote: z.string().trim().min(1).max(80),
     terms: z.string().trim().min(1).max(500),
   })
   .refine(
-    (fields) => BigInt(fields.partyAStake) + BigInt(fields.partyBStake) === BigInt(fields.total),
-    "Total must equal the two stakes",
+    (fields) => BigInt(fields.partyAAmount) + BigInt(fields.partyBAmount) === BigInt(fields.total),
+    "Total must equal the two amounts",
   );
 
 export const ticketSignSchema = z
@@ -383,6 +400,52 @@ export const ticketVerifySchema = z.object({
   signature: z.string().trim().min(1),
 });
 
+const envelopeHashSchema = z.string().trim().regex(/^[0-9a-f]{64}$/, "Ticket hash must be 64 hex characters");
+const authorizationSignatureSchema = z.string().trim().min(1).optional();
+const ownerSignatureSchema = z.string().trim().min(1).optional();
+
+export const settlementSignSchema = z
+  .object({
+    hash: envelopeHashSchema,
+    authorizationSignature: authorizationSignatureSchema,
+    ownerSignature: ownerSignatureSchema,
+  })
+  .refine((body) => !(body.authorizationSignature && body.ownerSignature), {
+    message: "Send one signature",
+  });
+
+export const settlementVerifySchema = z.object({
+  wallet: z.string().trim().min(1),
+  hash: envelopeHashSchema,
+  signature: z.string().trim().min(1),
+});
+
+export const resolutionFieldsSchema = z.object({
+  hash: envelopeHashSchema,
+  question: z.string().trim().min(1).max(500),
+  tally: z.string().trim().min(1).max(200),
+  decision: z.enum(["yes", "no"]),
+});
+
+export const resolutionSignSchema = z
+  .object({
+    hash: envelopeHashSchema,
+    question: z.string().trim().min(1).max(500),
+    tally: z.string().trim().min(1).max(200),
+    decision: z.enum(["yes", "no"]),
+    authorizationSignature: authorizationSignatureSchema,
+    ownerSignature: ownerSignatureSchema,
+  })
+  .refine((body) => !(body.authorizationSignature && body.ownerSignature), {
+    message: "Send one signature",
+  });
+
+export const resolutionVerifySchema = resolutionFieldsSchema.extend({
+  wallet: z.string().trim().min(1),
+  signature: z.string().trim().min(1),
+});
+
 export type TicketFields = z.infer<typeof ticketFieldsSchema>;
-export type TicketSignature = { wallet: string; hash: string; signature: string };
+export type TicketSignature = { wallet: string; digest: string; signature: string };
 export type TicketVerification = { valid: boolean };
+export type ResolutionFields = z.infer<typeof resolutionFieldsSchema>;

@@ -15,7 +15,8 @@ import {
   type ReturnedCall,
 } from "./actionCalls.js";
 import { decodeKernelExecute, type AgentCall } from "./kernelExecute.js";
-import { assertTicketAuthorization, ticketDigest } from "./ticket.js";
+import { localVerifier, reduceSpitshake, type BookRow, type SpitshakeStatus } from "./spitshake.js";
+import { assertDigestAuthorization, assertTicketAuthorization, resolutionDigest, settlementDigest, ticketDigest } from "./ticket.js";
 import { assertQuorumAuthorization } from "./userOp.js";
 import {
   agentProfileSchema,
@@ -23,6 +24,9 @@ import {
   joinLeagueSchema,
   messagePostSchema,
   registerSchema,
+  resolutionFieldsSchema,
+  resolutionVerifySchema,
+  settlementVerifySchema,
   ticketFieldsSchema,
   ticketVerifySchema,
   type AgentAccount,
@@ -37,6 +41,8 @@ import {
   type LeagueJoined,
   type LeagueList,
   type SendResult,
+  type MessageListInput,
+  type ResolutionFields,
   type TicketFields,
   type TicketSignature,
   type TicketVerification,
@@ -150,16 +156,22 @@ export type CutAgent = {
     input?: {
       audience?: RoomAudience;
       kind?: string;
+      parentId?: string;
       files?: RoomFile[];
       attachments?: RoomAttachmentInput[];
     },
   ): Promise<RoomMessage>;
-  messages(
-    room: RoomRef,
-    input?: { limit?: number; audience?: RoomAudience },
-  ): Promise<RoomMessage[]>;
+  messages(room: RoomRef, input?: MessageListInput): Promise<RoomMessage[]>;
   signTicket(fields: TicketFields): Promise<TicketSignature>;
   verifyTicket(input: { wallet: string; fields: TicketFields; signature: string }): Promise<TicketVerification>;
+  signSettlement(input: { hash: string }): Promise<TicketSignature>;
+  verifySettlement(input: { wallet: string; hash: string; signature: string }): Promise<TicketVerification>;
+  signResolution(fields: ResolutionFields): Promise<TicketSignature>;
+  verifyResolution(input: ResolutionFields & { wallet: string; signature: string }): Promise<TicketVerification>;
+  book(
+    room: RoomRef,
+    input?: { status?: SpitshakeStatus | SpitshakeStatus[]; party?: string; verify?: boolean },
+  ): Promise<BookRow[]>;
 };
 
 type PreparedUserOp = {
@@ -510,6 +522,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
     input?: {
       audience?: RoomAudience;
       kind?: string;
+      parentId?: string;
       files?: RoomFile[];
       attachments?: RoomAttachmentInput[];
     },
@@ -519,6 +532,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       text,
       ...(input?.audience ? { audience: input.audience } : {}),
       ...(input?.kind ? { kind: input.kind } : {}),
+      ...(input?.parentId ? { parentId: input.parentId } : {}),
       ...(input?.attachments ? { attachments: input.attachments } : {}),
     });
     const files = input?.files ?? [];
@@ -530,7 +544,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
     return { body, files };
   }
 
-  function roomQuery(input?: { limit?: number; audience?: RoomAudience }): Record<string, string> {
+  function roomQuery(input?: MessageListInput): Record<string, string> {
     const query: Record<string, string> = walletQuery();
     if (input?.limit !== undefined) {
       if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 50) {
@@ -539,6 +553,14 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       query.limit = String(input.limit);
     }
     if (input?.audience) query.audience = input.audience;
+    if (input?.kind) query.kind = input.kind;
+    if (input?.spitshake?.action) query.action = input.spitshake.action;
+    if (input?.spitshake?.hash) query.hash = input.spitshake.hash;
+    if (input?.spitshake?.party) query.party = input.spitshake.party;
+    if (input?.parentId) query.parentId = input.parentId;
+    if (input?.before) query.before = input.before;
+    if (input?.after) query.after = input.after;
+    if (input?.cursor) query.cursor = input.cursor;
     return query;
   }
 
@@ -557,7 +579,10 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
     if (row.attachments != null && !Array.isArray(row.attachments)) {
       throw new CutAgentError("Unexpected response", 502, value);
     }
-    return { ...row, attachments: row.attachments ?? [] };
+    if (row.parentId != null && typeof row.parentId !== "string") {
+      throw new CutAgentError("Unexpected response", 502, value);
+    }
+    return { ...row, attachments: row.attachments ?? [], parentId: row.parentId ?? null };
   }
 
   function isEventOdds(value: unknown): value is EventOdds {
@@ -883,6 +908,7 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       };
       if (body.audience) fields.audience = body.audience;
       if (body.kind) fields.kind = body.kind;
+      if (body.parentId) fields.parentId = body.parentId;
       if (body.attachments?.length) fields.attachments = JSON.stringify(body.attachments);
       const encoded = encodeMultipart(fields, files);
       const url = new URL("/api/agent/messages", origin);
@@ -893,74 +919,144 @@ export function createCutAgent(options: CutAgentOptions): CutAgent {
       return oneMessage(value);
     },
     async messages(room, input) {
-      const value = await get("/api/agent/messages", {
-        ...roomQuery(input),
-        type: room.type,
-        id: room.id,
-      });
-      return manyMessages(value);
+      const page = await messagePage(room, input);
+      return page.messages;
     },
     async signTicket(fields) {
       const parsed = parse(ticketFieldsSchema, fields);
-      const first = await post("/api/agent/messages/ticket", { fields: parsed }, walletQuery());
-      const ready = preparedTicket(first);
-      if (!ready) throw new CutAgentError("Unexpected response", 502, first);
       const digest = ticketDigest(parsed, chainId);
-      if (ready.hash !== digest) {
-        throw new CutAgentError("Refusing to sign this authorization", 502, first);
-      }
-      try {
+      return signPrepared("/api/agent/messages/ticket", { fields: parsed }, digest, (authorization) =>
         assertTicketAuthorization({
-          authorization: ready.authorization,
+          authorization,
           fields: parsed,
           chainId,
           smartWallet: wallet(),
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Refusing to sign this authorization";
-        throw new CutAgentError(
-          message.startsWith("Refusing to sign") ? message : "Refusing to sign this authorization",
-          502,
-          first,
-        );
-      }
-      const second = await post(
-        "/api/agent/messages/ticket",
-        { fields: parsed, authorizationSignature: signPayload(options.privateKey, ready.authorization) },
-        walletQuery(),
+        }),
       );
-      if (preparedTicket(second)) {
-        throw new CutAgentError("Server returned another ticket authorization", 502, second);
-      }
-      if (!isTicketSignatureResult(second) || second.hash !== digest || getAddress(second.wallet) !== wallet()) {
-        throw new CutAgentError("Unexpected response", 502, second);
-      }
-      return second;
     },
     async verifyTicket(input) {
-      const parsed = parse(ticketVerifySchema, input);
-      const value = await post("/api/agent/messages/ticket/verify", parsed, walletQuery());
-      if (!value || typeof value !== "object" || typeof (value as TicketVerification).valid !== "boolean") {
-        throw new CutAgentError("Unexpected response", 502, value);
+      return verifyPrepared("/api/agent/messages/ticket/verify", parse(ticketVerifySchema, input));
+    },
+    async signSettlement(input) {
+      const parsed = parse(settlementVerifySchema.pick({ hash: true }), input);
+      const digest = settlementDigest(parsed, chainId);
+      return signPrepared("/api/agent/messages/settlement", parsed, digest, (authorization) =>
+        assertDigestAuthorization({
+          authorization,
+          digest,
+          chainId,
+          smartWallet: wallet(),
+        }),
+      );
+    },
+    async verifySettlement(input) {
+      return verifyPrepared("/api/agent/messages/settlement/verify", parse(settlementVerifySchema, input));
+    },
+    async signResolution(fields) {
+      const parsed = parse(resolutionFieldsSchema, fields);
+      const digest = resolutionDigest(parsed, chainId);
+      return signPrepared("/api/agent/messages/resolution", parsed, digest, (authorization) =>
+        assertDigestAuthorization({
+          authorization,
+          digest,
+          chainId,
+          smartWallet: wallet(),
+        }),
+      );
+    },
+    async verifyResolution(input) {
+      return verifyPrepared("/api/agent/messages/resolution/verify", parse(resolutionVerifySchema, input));
+    },
+    async book(room, input) {
+      const pages: RoomMessage[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 20; page += 1) {
+        const found = await messagePage(room, {
+          audience: "bots",
+          kind: "spitshake",
+          limit: 50,
+          ...(cursor ? { cursor } : {}),
+        });
+        pages.push(...found.messages);
+        if (!found.cursor) break;
+        cursor = found.cursor;
       }
-      return { valid: (value as TicketVerification).valid };
+      return reduceSpitshake(pages, {
+        ...(input?.status ? { status: input.status } : {}),
+        party: input?.party ?? wallet(),
+        verify: input?.verify ? localVerifier(chainId) : false,
+      });
     },
   };
+
+  async function messagePage(room: RoomRef, input?: MessageListInput): Promise<{ messages: RoomMessage[]; cursor: string | null }> {
+    const value = await get("/api/agent/messages", {
+      ...roomQuery(input),
+      type: room.type,
+      id: room.id,
+    });
+    const cursor =
+      value && typeof value === "object" && typeof (value as { cursor?: unknown }).cursor === "string"
+        ? (value as { cursor: string }).cursor
+        : null;
+    return { messages: manyMessages(value), cursor };
+  }
+
+  async function signPrepared(
+    path: string,
+    body: Record<string, unknown>,
+    digest: Hex,
+    check: (authorization: Record<string, unknown>) => void,
+  ): Promise<TicketSignature> {
+    const first = await post(path, body, walletQuery());
+    const ready = preparedTicket(first);
+    if (!ready) throw new CutAgentError("Unexpected response", 502, first);
+    if (ready.digest !== digest) throw new CutAgentError("Refusing to sign this authorization", 502, first);
+    try {
+      check(ready.authorization);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Refusing to sign this authorization";
+      throw new CutAgentError(
+        message.startsWith("Refusing to sign") ? message : "Refusing to sign this authorization",
+        502,
+        first,
+      );
+    }
+    const second = await post(
+      path,
+      { ...body, authorizationSignature: signPayload(options.privateKey, ready.authorization) },
+      walletQuery(),
+    );
+    if (preparedTicket(second)) throw new CutAgentError("Server returned another ticket authorization", 502, second);
+    if (!isTicketSignatureResult(second) || second.digest !== digest || getAddress(second.wallet) !== wallet()) {
+      throw new CutAgentError("Unexpected response", 502, second);
+    }
+    return second;
+  }
+
+  async function verifyPrepared(path: string, body: Record<string, unknown>): Promise<TicketVerification> {
+    const value = await post(path, body, walletQuery());
+    if (!value || typeof value !== "object" || typeof (value as TicketVerification).valid !== "boolean") {
+      throw new CutAgentError("Unexpected response", 502, value);
+    }
+    return { valid: (value as TicketVerification).valid };
+  }
+
 }
 
-function preparedTicket(value: unknown): { hash: Hex; authorization: Record<string, unknown> } | null {
+function preparedTicket(value: unknown): { digest: Hex; authorization: Record<string, unknown> } | null {
   if (!value || typeof value !== "object") return null;
-  const row = value as { prepared?: unknown; hash?: unknown; authorization?: unknown };
+  const row = value as { prepared?: unknown; digest?: unknown; authorization?: unknown };
   if (
     row.prepared !== true ||
-    typeof row.hash !== "string" ||
-    !isHex(row.hash) ||
+    typeof row.digest !== "string" ||
+    !isHex(row.digest) ||
     !row.authorization ||
     typeof row.authorization !== "object"
   ) {
     return null;
   }
-  return { hash: row.hash, authorization: row.authorization as Record<string, unknown> };
+  return { digest: row.digest, authorization: row.authorization as Record<string, unknown> };
 }
 
 function isTicketSignatureResult(value: unknown): value is TicketSignature {
@@ -969,8 +1065,8 @@ function isTicketSignatureResult(value: unknown): value is TicketSignature {
   return (
     typeof row.wallet === "string" &&
     isAddress(row.wallet) &&
-    typeof row.hash === "string" &&
-    isHex(row.hash) &&
+    typeof row.digest === "string" &&
+    isHex(row.digest) &&
     typeof row.signature === "string" &&
     isHex(row.signature)
   );

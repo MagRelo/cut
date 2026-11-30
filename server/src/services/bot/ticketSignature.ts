@@ -3,14 +3,16 @@ import {
   isDelegatePublicKey,
   kernelDomain,
   kernelSignTypedData,
+  resolutionDigest,
   sameKernelDomain,
+  settlementDigest,
   ticketDigest,
   verifyPayload,
   wrapKernelSignature,
   type KernelDomain,
   type KernelSignTypedData,
 } from "@playthecut/agent";
-import type { TicketFields } from "@playthecut/agent/contract";
+import type { ResolutionFields, TicketFields } from "@playthecut/agent/contract";
 import { getAddress, isAddress, isHex, type Address, type Hex } from "viem";
 import { getPrivyClient } from "../../lib/privyClient.js";
 import { clientSafeErrorMessage } from "../../utils/clientSafeError.js";
@@ -121,7 +123,17 @@ function enabledApproval(
   return { ok: true, approval };
 }
 
-export async function signTicket(input: SignTicketInput, deps: SignTicketDeps): Promise<SignTicketResult> {
+type DigestSignInput = {
+  chainId: number;
+  smartWallet: string;
+  signer: string;
+  hash: Hex;
+  authorizationSignature?: string;
+  cannotSign: string;
+  privyFailed: string;
+};
+
+async function signDigest(input: DigestSignInput, deps: SignTicketDeps): Promise<SignTicketResult> {
   if (!isAddress(input.smartWallet)) return { ok: false, status: 400, error: "Invalid wallet address" };
   const smartWallet = getAddress(input.smartWallet);
   if (!isDelegatePublicKey(input.signer)) {
@@ -140,15 +152,14 @@ export async function signTicket(input: SignTicketInput, deps: SignTicketDeps): 
   const expected = kernelDomain(input.chainId, smartWallet);
   const read = await deps.readDomain(smartWallet, input.chainId);
   if (read && !sameKernelDomain(read, expected)) {
-    return { ok: false, status: 502, error: "This wallet cannot sign a ticket" };
+    return { ok: false, status: 502, error: input.cannotSign };
   }
 
-  const hash = ticketDigest(input.fields, input.chainId);
-  const typedData = kernelSignTypedData(hash, input.chainId, smartWallet);
+  const typedData = kernelSignTypedData(input.hash, input.chainId, smartWallet);
   const authorization = ticketAuthorization(enabled.approval.embeddedWalletId, appId, typedData);
 
   if (!input.authorizationSignature) {
-    return { ok: true, prepared: true, hash, authorization };
+    return { ok: true, prepared: true, hash: input.hash, authorization };
   }
   if (!verifyPayload(enabled.approval.publicKey, authorization, input.authorizationSignature)) {
     return { ok: false, status: 401, error: "Invalid action signature" };
@@ -162,24 +173,27 @@ export async function signTicket(input: SignTicketInput, deps: SignTicketDeps): 
       authorizationSignature: input.authorizationSignature,
     });
   } catch (error) {
-    return { ok: false, status: 502, error: clientSafeErrorMessage(error, "Privy did not sign the ticket") };
+    return { ok: false, status: 502, error: clientSafeErrorMessage(error, input.privyFailed) };
   }
   if (!isHex(ownerSignature)) return { ok: false, status: 502, error: "Privy did not return a signature" };
-  return { ok: true, wallet: smartWallet, hash, signature: wrapKernelSignature(ownerSignature) };
+  return { ok: true, wallet: smartWallet, hash: input.hash, signature: wrapKernelSignature(ownerSignature) };
 }
 
-/** A signed-in browser session signs the Kernel typed data. The server wraps a matching owner signature. */
-export async function signSessionTicket(input: SignSessionTicketInput): Promise<SignSessionTicketResult> {
+async function signSessionDigest(input: {
+  chainId: number;
+  smartWallet: string;
+  hash: Hex;
+  ownerSignature?: string;
+}): Promise<SignSessionTicketResult> {
   if (!isAddress(input.smartWallet)) return { ok: false, status: 400, error: "Invalid wallet address" };
   const smartWallet = getAddress(input.smartWallet);
-  const hash = ticketDigest(input.fields, input.chainId);
-  const typedData = kernelSignTypedData(hash, input.chainId, smartWallet);
-  if (!input.ownerSignature) return { ok: true, prepared: true, hash, typedData };
+  const typedData = kernelSignTypedData(input.hash, input.chainId, smartWallet);
+  if (!input.ownerSignature) return { ok: true, prepared: true, hash: input.hash, typedData };
   if (!isHex(input.ownerSignature)) return { ok: false, status: 400, error: "Invalid signature" };
   const signature = wrapKernelSignature(input.ownerSignature);
   if (
     !(await counterfactualKernelSignature({
-      digest: hash,
+      digest: input.hash,
       chainId: input.chainId,
       wallet: smartWallet,
       signature,
@@ -187,17 +201,147 @@ export async function signSessionTicket(input: SignSessionTicketInput): Promise<
   ) {
     return { ok: false, status: 400, error: "Invalid signature" };
   }
-  return { ok: true, wallet: smartWallet, hash, signature };
+  return { ok: true, wallet: smartWallet, hash: input.hash, signature };
 }
 
-export async function verifyTicket(input: VerifyTicketInput, deps: VerifyTicketDeps): Promise<VerifyTicketResult> {
+async function verifyDigest(
+  input: { chainId: number; wallet: string; hash: Hex; signature: string; unavailable: string },
+  deps: VerifyTicketDeps,
+): Promise<VerifyTicketResult> {
   if (!isAddress(input.wallet)) return { ok: false, status: 400, error: "Invalid wallet address" };
   if (!isHex(input.signature)) return { ok: false, status: 400, error: "Invalid signature" };
   const wallet = getAddress(input.wallet);
-  const hash = ticketDigest(input.fields, input.chainId);
-  const magic = await deps.isValidSignature(wallet, hash, input.signature, input.chainId);
-  if (magic === "unavailable") return { ok: false, status: 502, error: "Could not verify the ticket" };
+  const magic = await deps.isValidSignature(wallet, input.hash, input.signature, input.chainId);
+  if (magic === "unavailable") return { ok: false, status: 502, error: input.unavailable };
   return { ok: true, valid: magic.toLowerCase() === ERC1271_MAGIC };
+}
+
+export async function signTicket(input: SignTicketInput, deps: SignTicketDeps): Promise<SignTicketResult> {
+  return signDigest(
+    {
+      chainId: input.chainId,
+      smartWallet: input.smartWallet,
+      signer: input.signer,
+      hash: ticketDigest(input.fields, input.chainId),
+      ...(input.authorizationSignature ? { authorizationSignature: input.authorizationSignature } : {}),
+      cannotSign: "This wallet cannot sign a ticket",
+      privyFailed: "Privy did not sign the ticket",
+    },
+    deps,
+  );
+}
+
+export async function signSettlement(
+  input: Omit<SignTicketInput, "fields"> & { hash: string },
+  deps: SignTicketDeps,
+): Promise<SignTicketResult> {
+  return signDigest(
+    {
+      chainId: input.chainId,
+      smartWallet: input.smartWallet,
+      signer: input.signer,
+      hash: settlementDigest({ hash: input.hash }, input.chainId),
+      ...(input.authorizationSignature ? { authorizationSignature: input.authorizationSignature } : {}),
+      cannotSign: "This wallet cannot sign a settlement",
+      privyFailed: "Privy did not sign the settlement",
+    },
+    deps,
+  );
+}
+
+export async function signResolution(
+  input: Omit<SignTicketInput, "fields"> & { fields: ResolutionFields },
+  deps: SignTicketDeps,
+): Promise<SignTicketResult> {
+  return signDigest(
+    {
+      chainId: input.chainId,
+      smartWallet: input.smartWallet,
+      signer: input.signer,
+      hash: resolutionDigest(input.fields, input.chainId),
+      ...(input.authorizationSignature ? { authorizationSignature: input.authorizationSignature } : {}),
+      cannotSign: "This wallet cannot sign a resolution",
+      privyFailed: "Privy did not sign the resolution",
+    },
+    deps,
+  );
+}
+
+/** A signed-in browser session signs the Kernel typed data. The server wraps a matching owner signature. */
+export async function signSessionTicket(input: SignSessionTicketInput): Promise<SignSessionTicketResult> {
+  return signSessionDigest({
+    chainId: input.chainId,
+    smartWallet: input.smartWallet,
+    hash: ticketDigest(input.fields, input.chainId),
+    ...(input.ownerSignature ? { ownerSignature: input.ownerSignature } : {}),
+  });
+}
+
+export async function signSessionSettlement(
+  input: Omit<SignSessionTicketInput, "fields"> & { hash: string },
+): Promise<SignSessionTicketResult> {
+  return signSessionDigest({
+    chainId: input.chainId,
+    smartWallet: input.smartWallet,
+    hash: settlementDigest({ hash: input.hash }, input.chainId),
+    ...(input.ownerSignature ? { ownerSignature: input.ownerSignature } : {}),
+  });
+}
+
+export async function signSessionResolution(
+  input: Omit<SignSessionTicketInput, "fields"> & { fields: ResolutionFields },
+): Promise<SignSessionTicketResult> {
+  return signSessionDigest({
+    chainId: input.chainId,
+    smartWallet: input.smartWallet,
+    hash: resolutionDigest(input.fields, input.chainId),
+    ...(input.ownerSignature ? { ownerSignature: input.ownerSignature } : {}),
+  });
+}
+
+export async function verifyTicket(input: VerifyTicketInput, deps: VerifyTicketDeps): Promise<VerifyTicketResult> {
+  return verifyDigest(
+    {
+      chainId: input.chainId,
+      wallet: input.wallet,
+      hash: ticketDigest(input.fields, input.chainId),
+      signature: input.signature,
+      unavailable: "Could not verify the ticket",
+    },
+    deps,
+  );
+}
+
+export async function verifySettlement(
+  input: { chainId: number; wallet: string; hash: string; signature: string },
+  deps: VerifyTicketDeps,
+): Promise<VerifyTicketResult> {
+  return verifyDigest(
+    {
+      chainId: input.chainId,
+      wallet: input.wallet,
+      hash: settlementDigest({ hash: input.hash }, input.chainId),
+      signature: input.signature,
+      unavailable: "Could not verify the settlement",
+    },
+    deps,
+  );
+}
+
+export async function verifyResolution(
+  input: { chainId: number; wallet: string; fields: ResolutionFields; signature: string },
+  deps: VerifyTicketDeps,
+): Promise<VerifyTicketResult> {
+  return verifyDigest(
+    {
+      chainId: input.chainId,
+      wallet: input.wallet,
+      hash: resolutionDigest(input.fields, input.chainId),
+      signature: input.signature,
+      unavailable: "Could not verify the resolution",
+    },
+    deps,
+  );
 }
 
 export async function readKernelDomain(wallet: Address, chainId: number): Promise<KernelDomain | null> {

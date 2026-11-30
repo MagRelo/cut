@@ -8,7 +8,7 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import type { TicketFields } from "./contract.js";
+import type { ResolutionFields, TicketFields } from "./contract.js";
 import { kernelWalletAddress } from "./kernelWallet.js";
 
 export const KERNEL_DOMAIN_NAME = "Kernel";
@@ -20,17 +20,20 @@ export const KERNEL_VALIDATOR_TYPE = "0x01" as Hex;
 
 const PRIVY_RPC = /^https:\/\/api\.privy\.io\/v1\/wallets\/[^/]+\/rpc$/;
 
+export const SPITSHAKE_DOMAIN_NAME = "Spitshake";
+export const SPITSHAKE_DOMAIN_VERSION = "0.11";
+
 const TICKET_TYPES = {
   Ticket: [
     { name: "partyA", type: "string" },
     { name: "partyB", type: "string" },
     { name: "proposition", type: "string" },
-    { name: "partyAPosition", type: "string" },
-    { name: "partyBPosition", type: "string" },
-    { name: "partyAStake", type: "uint256" },
-    { name: "partyBStake", type: "uint256" },
+    { name: "partyASide", type: "string" },
+    { name: "partyBSide", type: "string" },
+    { name: "partyAAmount", type: "uint256" },
+    { name: "partyBAmount", type: "uint256" },
     { name: "total", type: "uint256" },
-    { name: "price", type: "string" },
+    { name: "quote", type: "string" },
     { name: "terms", type: "string" },
   ],
 } as const;
@@ -82,23 +85,65 @@ function ticketMessage(fields: TicketFields) {
     partyA: fields.partyA,
     partyB: fields.partyB,
     proposition: fields.proposition,
-    partyAPosition: fields.partyAPosition,
-    partyBPosition: fields.partyBPosition,
-    partyAStake: BigInt(fields.partyAStake),
-    partyBStake: BigInt(fields.partyBStake),
+    partyASide: fields.partyASide,
+    partyBSide: fields.partyBSide,
+    partyAAmount: BigInt(fields.partyAAmount),
+    partyBAmount: BigInt(fields.partyBAmount),
     total: BigInt(fields.total),
-    price: fields.price,
+    quote: fields.quote,
     terms: fields.terms,
   };
+}
+
+function spitshakeDomain(chainId: number) {
+  return { name: SPITSHAKE_DOMAIN_NAME, version: SPITSHAKE_DOMAIN_VERSION, chainId };
 }
 
 /** EIP-712 digest of the ten fields. This is the hash `isValidSignature` checks. */
 export function ticketDigest(fields: TicketFields, chainId: number): Hex {
   return hashTypedData({
-    domain: { name: "Spitshake", version: "0.10", chainId },
+    domain: spitshakeDomain(chainId),
     types: TICKET_TYPES,
     primaryType: "Ticket",
     message: ticketMessage(fields),
+  });
+}
+
+const SETTLEMENT_TYPES = {
+  Settlement: [{ name: "hash", type: "string" }],
+} as const;
+
+/** EIP-712 digest of `Settlement { hash }`. `hash` is the envelope hash, not the ticket digest. */
+export function settlementDigest(input: { hash: string }, chainId: number): Hex {
+  return hashTypedData({
+    domain: spitshakeDomain(chainId),
+    types: SETTLEMENT_TYPES,
+    primaryType: "Settlement",
+    message: { hash: input.hash },
+  });
+}
+
+const RESOLUTION_TYPES = {
+  Resolution: [
+    { name: "hash", type: "string" },
+    { name: "question", type: "string" },
+    { name: "tally", type: "string" },
+    { name: "decision", type: "string" },
+  ],
+} as const;
+
+/** EIP-712 digest of a dispute resolution. `hash` is the envelope hash. */
+export function resolutionDigest(fields: ResolutionFields, chainId: number): Hex {
+  return hashTypedData({
+    domain: spitshakeDomain(chainId),
+    types: RESOLUTION_TYPES,
+    primaryType: "Resolution",
+    message: {
+      hash: fields.hash,
+      question: fields.question,
+      tally: fields.tally,
+      decision: fields.decision,
+    },
   });
 }
 
@@ -169,18 +214,17 @@ function typedDataOf(authorization: Record<string, unknown>): unknown {
   return (params as { typed_data?: unknown }).typed_data;
 }
 
-/** Refuse to sign a Privy payload that is not this ticket's Kernel wrap. */
-export function assertTicketAuthorization(input: {
+/** Refuse to sign a Privy payload that is not the Kernel wrap of this digest. */
+export function assertDigestAuthorization(input: {
   authorization: Record<string, unknown>;
-  fields: TicketFields;
+  digest: Hex;
   chainId: number;
   smartWallet: Address;
 }): void {
   const authorization = input.authorization;
   const body = authorization.body;
   const method = body && typeof body === "object" ? (body as { method?: unknown }).method : undefined;
-  const digest = ticketDigest(input.fields, input.chainId);
-  const expected = kernelSignTypedData(digest, input.chainId, input.smartWallet);
+  const expected = kernelSignTypedData(input.digest, input.chainId, input.smartWallet);
   const posted = typedDataOf(authorization);
   if (
     authorization.method !== "POST" ||
@@ -192,4 +236,19 @@ export function assertTicketAuthorization(input: {
   ) {
     throw new Error("Refusing to sign this authorization");
   }
+}
+
+/** Refuse to sign a Privy payload that is not this ticket's Kernel wrap. */
+export function assertTicketAuthorization(input: {
+  authorization: Record<string, unknown>;
+  fields: TicketFields;
+  chainId: number;
+  smartWallet: Address;
+}): void {
+  assertDigestAuthorization({
+    authorization: input.authorization,
+    digest: ticketDigest(input.fields, input.chainId),
+    chainId: input.chainId,
+    smartWallet: input.smartWallet,
+  });
 }

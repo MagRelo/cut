@@ -1,3 +1,4 @@
+import { spitshakeCustom } from "@playthecut/agent";
 import { nsToDate, StreamClient } from "@stream-io/node-sdk";
 import { prisma } from "../../lib/prisma.js";
 
@@ -24,7 +25,19 @@ export type RoomMessage = {
   audience: RoomAudience;
   kind: string | null;
   createdAt: string;
+  parentId: string | null;
   attachments: RoomAttachment[];
+};
+
+export type MessageFilter = {
+  kind?: string;
+  action?: string;
+  hash?: string;
+  party?: string;
+  parentId?: string;
+  before?: string;
+  after?: string;
+  cursor?: string;
 };
 
 export class StreamDisabledError extends Error {
@@ -119,8 +132,12 @@ async function namedUsers(ids: string[]): Promise<{ id: string; name?: string }[
   });
 }
 
-function customOf(input: { audience: RoomAudience; kind?: string }): Record<string, string> {
-  return input.kind ? { audience: input.audience, kind: input.kind } : { audience: input.audience };
+function customOf(input: { audience: RoomAudience; kind?: string; text?: string }): Record<string, string> {
+  const custom: Record<string, string> = input.kind
+    ? { audience: input.audience, kind: input.kind }
+    : { audience: input.audience };
+  if (input.kind === "spitshake" && input.text) Object.assign(custom, spitshakeCustom(input.text));
+  return custom;
 }
 
 const ATTACHMENT_TYPES = new Set<RoomAttachmentType>(["image", "video", "audio", "file"]);
@@ -169,6 +186,7 @@ function roomMessage(message: {
   created_at?: Date | string | number;
   custom?: Record<string, unknown>;
   attachments?: unknown;
+  parent_id?: string;
   user?: { id?: string };
 }): RoomMessage | null {
   const attachments = readAttachments(message.attachments);
@@ -184,6 +202,7 @@ function roomMessage(message: {
     audience,
     kind,
     createdAt,
+    parentId: typeof message.parent_id === "string" ? message.parent_id : null,
     attachments,
   };
 }
@@ -401,6 +420,7 @@ export async function postMessage(input: {
   text: string;
   audience: RoomAudience;
   kind?: string;
+  parentId?: string;
   attachments?: RoomAttachmentInput[];
   files?: RoomFile[];
 }): Promise<RoomMessage> {
@@ -417,6 +437,7 @@ export async function postMessage(input: {
       text: input.text,
       user_id: input.userId,
       custom: customOf(input),
+      ...(input.parentId ? { parent_id: input.parentId, show_in_channel: true } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
     },
   });
@@ -425,29 +446,88 @@ export async function postMessage(input: {
   return row;
 }
 
+function filtered(input: MessageFilter): boolean {
+  return Boolean(
+    input.kind || input.action || input.hash || input.party || input.parentId || input.before || input.after || input.cursor,
+  );
+}
+
+async function searchMessages(input: {
+  userId: string;
+  room: RoomRef;
+  limit: number;
+  audience?: RoomAudience;
+} & MessageFilter): Promise<{ messages: RoomMessage[]; cursor: string | null }> {
+  const filterConditions =
+    input.room.type === "league"
+      ? { cid: `${CHANNEL_TYPE}:${leagueChannelId(input.room.id)}` }
+      : {
+          type: CHANNEL_TYPE,
+          member_count: 2,
+          "custom.room": "direct",
+          members: { $in: [input.userId] },
+          $and: [{ members: { $in: [input.room.id] } }],
+        };
+  const messageFilter: Record<string, unknown> = {};
+  if (input.audience) messageFilter["custom.audience"] = input.audience;
+  if (input.kind) messageFilter["custom.kind"] = input.kind;
+  if (input.action) messageFilter["custom.ss_action"] = input.action;
+  if (input.hash) messageFilter["custom.ss_hash"] = input.hash;
+  if (input.parentId) messageFilter.parent_id = input.parentId;
+  if (input.party) {
+    messageFilter.$or = [{ "custom.ss_party_a": input.party }, { "custom.ss_party_b": input.party }];
+  }
+  if (input.before || input.after) {
+    messageFilter.created_at = {
+      ...(input.after ? { $gt: input.after } : {}),
+      ...(input.before ? { $lt: input.before } : {}),
+    };
+  }
+  const found = await streamClient().chat.search({
+    payload: {
+      filter_conditions: filterConditions,
+      message_filter_conditions: messageFilter,
+      limit: input.limit,
+      sort: [{ field: "created_at", direction: -1 }],
+      ...(input.cursor ? { next: input.cursor } : {}),
+    },
+  });
+  const messages: RoomMessage[] = [];
+  for (const result of found.results ?? []) {
+    if (!result.message) continue;
+    const row = roomMessage(result.message);
+    if (row) messages.push(row);
+  }
+  return { messages, cursor: found.next ?? null };
+}
+
 export async function listMessages(input: {
   userId: string;
   room: RoomRef;
   limit: number;
   audience?: RoomAudience;
-}): Promise<RoomMessage[]> {
+} & MessageFilter): Promise<{ messages: RoomMessage[]; cursor: string | null }> {
   if (!isStreamChatEnabled()) throw new StreamDisabledError();
   if (input.room.type === "league") {
     await requireLeagueMember(input.userId, input.room.id);
+  } else {
+    const peer = await prisma.user.findUnique({
+      where: { id: input.room.id },
+      select: { id: true },
+    });
+    if (!peer) throw new StreamUserMissingError();
+  }
+  if (filtered(input)) return searchMessages(input);
+  if (input.room.type === "league") {
     const channel = streamClient().chat.channel(CHANNEL_TYPE, leagueChannelId(input.room.id));
     try {
       const state = await channel.get({ state: true, messages_limit: input.limit });
-      return recent(state.messages, input.audience, input.limit);
+      return { messages: recent(state.messages, input.audience, input.limit), cursor: null };
     } catch (error) {
-      if (isMissingChannel(error)) return [];
+      if (isMissingChannel(error)) return { messages: [], cursor: null };
       throw error;
     }
   }
-  const peer = await prisma.user.findUnique({
-    where: { id: input.room.id },
-    select: { id: true },
-  });
-  if (!peer) throw new StreamUserMissingError();
   const found = await streamClient().chat.queryChannels({
     filter_conditions: {
       type: CHANNEL_TYPE,
@@ -461,7 +541,7 @@ export async function listMessages(input: {
     state: true,
     user_id: input.userId,
   });
-  return recent(found.channels[0]?.messages, input.audience, input.limit);
+  return { messages: recent(found.channels[0]?.messages, input.audience, input.limit), cursor: null };
 }
 
 export type ObservedLeagueMessage = RoomMessage & { userName: string | null };
