@@ -279,18 +279,17 @@ export function BotDelegationSettings() {
 
         <div className="max-w-3xl">
           <p className={accountBodyClassName}>
-            You can use an AI agent (ChatGPT, Claude, Muse, Grok, etc.) to pilot your account. Here
-            are a few of the things it can do:
+            Plug in an AI agent such as ChatGPT, Claude, Muse or Grok, and let it handle the grind:
           </p>
           <ul className={`ml-4 mt-2 list-inside list-disc ${accountBodyClassName}`}>
-            <li>Research players & tournaments</li>
-            <li>Update your lineups & enter contests</li>
-            <li>Organize leagues</li>
-            <li>Make & settle side bets</li>
+            <li>Dig into players and tournaments</li>
+            <li>Lock in lineups and enter contests</li>
+            <li>Organize your leagues</li>
+            <li>Make and settle side bets</li>
           </ul>
 
           <p className={`mt-3 ${accountBodyClassName}`}>
-            Just ask your agent to connect itself : )
+            Setup takes one sentence. Ask your agent to connect itself.
           </p>
 
           {/* <div
