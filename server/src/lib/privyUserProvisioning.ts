@@ -22,6 +22,15 @@ export class AuthNeedsProvisioningError extends Error {
   }
 }
 
+/** Privy has not returned a smart wallet yet. The client retries a fresh fetch. */
+export class SmartWalletNotReadyError extends Error {
+  readonly code = "SMART_WALLET_NOT_READY" as const;
+  constructor(message = "Your wallet is not ready. Try again.") {
+    super(message);
+    this.name = "SmartWalletNotReadyError";
+  }
+}
+
 /** User exists but has no primary wallet for the requested chain. */
 export class WalletNotProvisionedError extends Error {
   readonly code = "WALLET_NOT_PROVISIONED_FOR_CHAIN" as const;
@@ -82,37 +91,32 @@ export const DEFAULT_SMART_CHAIN = 84532;
 const BASE_CHAIN_IDS = [8453, 84532] as const;
 
 export function resolveChainId(preferredChainId?: number): number {
-  if (preferredChainId && BASE_CHAIN_IDS.includes(preferredChainId as (typeof BASE_CHAIN_IDS)[number])) {
+  if (
+    preferredChainId &&
+    BASE_CHAIN_IDS.includes(preferredChainId as (typeof BASE_CHAIN_IDS)[number])
+  ) {
     return preferredChainId;
   }
   return DEFAULT_SMART_CHAIN;
 }
 
 /**
- * Prefer smart wallet, then EOA. Uses `preferredChainId` when it is Base / Base Sepolia so
- * wallet rows align with the client-selected network.
+ * The account wallet is the Privy smart wallet on the selected Base chain.
+ * An embedded signer alone is not an account wallet.
  */
 export function pickEvmWallet(
   privyUser: PrivyApiUser,
   preferredChainId?: number,
 ): { address: string; chainId: number } | null {
   const chain = resolveChainId(preferredChainId);
-
-  const accounts = privyUser.linked_accounts;
-  const smart = accounts.find((a) => a.type === "smart_wallet");
-  if (smart && "address" in smart && typeof smart.address === "string") {
+  const smart = privyUser.linked_accounts.find((a) => a.type === "smart_wallet");
+  if (
+    smart &&
+    "address" in smart &&
+    typeof smart.address === "string" &&
+    isAddress(smart.address)
+  ) {
     return { address: smart.address.toLowerCase(), chainId: chain };
-  }
-  const eth = accounts.find(
-    (a) => a.type === "wallet" && "chain_type" in a && a.chain_type === "ethereum",
-  );
-  if (eth && "address" in eth && typeof eth.address === "string") {
-    const raw = "chain_id" in eth && eth.chain_id != null ? String(eth.chain_id) : "";
-    const parsed = raw ? parseInt(raw, 10) : chain;
-    const chainId = Number.isFinite(parsed) && BASE_CHAIN_IDS.includes(parsed as (typeof BASE_CHAIN_IDS)[number])
-      ? parsed
-      : chain;
-    return { address: eth.address.toLowerCase(), chainId };
   }
   return null;
 }
@@ -155,7 +159,8 @@ export function collectCutEvmWalletLinks(
       const raw = "chain_id" in a && a.chain_id != null ? String(a.chain_id) : "";
       const parsed = raw ? parseInt(raw, 10) : NaN;
       const resolved =
-        Number.isFinite(parsed) && BASE_CHAIN_IDS.includes(parsed as (typeof BASE_CHAIN_IDS)[number])
+        Number.isFinite(parsed) &&
+        BASE_CHAIN_IDS.includes(parsed as (typeof BASE_CHAIN_IDS)[number])
           ? parsed
           : defaultChain;
       add(resolved, a.address);
@@ -230,7 +235,7 @@ export async function syncUserWalletsForPrivyUser(
   preferredChainId?: number,
 ): Promise<void> {
   const primary = pickEvmWallet(privyUser, preferredChainId);
-  if (!primary) return;
+  if (!primary) throw new SmartWalletNotReadyError();
 
   const kept = await prisma.userWallet.findFirst({
     where: { userId, chainId: primary.chainId, isPrimary: true },
@@ -382,7 +387,7 @@ export async function provisionUserFromPrivy(
 ): Promise<CutAuthUser> {
   const picked = pickEvmWallet(privyUser, preferredChainId);
   if (!picked) {
-    throw new Error("No EVM wallet linked to Privy user");
+    throw new SmartWalletNotReadyError();
   }
 
   const chainId = resolveChainId(preferredChainId);
@@ -456,7 +461,8 @@ export async function provisionUserFromPrivy(
   let referral: ResolvedSignupReferral | undefined;
   if (rawReferralCode) {
     try {
-      referral = (await tryResolveReferralForNewUser(rawReferralCode, chainId, address)) ?? undefined;
+      referral =
+        (await tryResolveReferralForNewUser(rawReferralCode, chainId, address)) ?? undefined;
     } catch (error) {
       console.warn("Signup referral skipped due to unexpected error:", error);
     }

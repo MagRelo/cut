@@ -8,6 +8,7 @@ import {
   resolveChainId,
   resolveSessionUser,
   WalletConflictError,
+  SmartWalletNotReadyError,
   WalletNotProvisionedError,
 } from "../lib/privyUserProvisioning.js";
 import { resolveSignedAccount } from "../services/bot/resolveSignedAccount.js";
@@ -57,6 +58,9 @@ export function authErrorResponse(c: Context, error: unknown): Response {
   if (error instanceof AuthNeedsProvisioningError) {
     return c.json({ error: error.message, code: error.code }, 401);
   }
+  if (error instanceof SmartWalletNotReadyError) {
+    return c.json({ error: error.message, code: error.code }, 409);
+  }
   if (error instanceof WalletNotProvisionedError) {
     return c.json({ error: error.message, code: error.code }, 409);
   }
@@ -97,10 +101,7 @@ function hasRequestSignature(c: Context): boolean {
 
 function rejectMixedCredentials(c: Context): void {
   if (parseBearerToken(c) && hasRequestSignature(c)) {
-    throw new RequestCredentialError(
-      400,
-      "Request uses both a bearer token and a signature",
-    );
+    throw new RequestCredentialError(400, "Request uses both a bearer token and a signature");
   }
 }
 
