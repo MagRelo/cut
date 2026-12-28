@@ -8,7 +8,7 @@ import {
 import { SportEventHeader } from "../../platform/SportEventHeader";
 import { ContestEntryListSkeleton } from "../ContestEntryList";
 import { TimelineSkeleton } from "../TimelineSkeleton";
-import { tabListClassName } from "../../../lib/tabStyles";
+import { tabButtonClassName, tabListClassName } from "../../../lib/tabStyles";
 
 function ContestCardSkeleton() {
   return (
@@ -27,13 +27,13 @@ function ContestCardSkeleton() {
 function ContestTabListSkeleton() {
   return (
     <div className={tabListClassName()} aria-hidden>
-      <div className="flex-1 rounded-sm bg-white py-1.5 shadow-sm">
+      <div className={tabButtonClassName(true)}>
         <div className="mx-auto h-3.5 w-14 animate-skeleton-pulse rounded" />
       </div>
-      <div className="flex-1 rounded-sm py-1.5">
+      <div className={tabButtonClassName(false)}>
         <div className="mx-auto h-3.5 w-10 animate-skeleton-pulse rounded" />
       </div>
-      <div className="flex-1 rounded-sm py-1.5">
+      <div className={tabButtonClassName(false)}>
         <div className="mx-auto h-3.5 w-12 animate-skeleton-pulse rounded" />
       </div>
     </div>

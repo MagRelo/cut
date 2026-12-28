@@ -1,32 +1,72 @@
 /**
- * Equal-width boxed tabs — active state is a filled background, not an underline.
+ * Equal-width folder tabs in a recessed rail — active tab rises out of the
+ * content sheet below and bridges the bottom seam; inactive tabs sit tucked
+ * behind it.
  */
 export const tabListClassName = (...extra: string[]) =>
-  ["flex overflow-hidden rounded-sm bg-transparent", ...extra].filter(Boolean).join(" ");
+  [
+    "flex items-end gap-1.5 border-b border-slate-300 bg-slate-100/90 px-2 pt-2 shadow-[inset_0_1px_3px_rgba(15,23,42,0.06)]",
+    ...extra,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-const tabActive =
-  "bg-white text-slate-900 font-medium border-t border-x border-t-transparent border-x-slate-300";
-const tabInactive =
-  "bg-blue-50 text-blue-500 hover:text-blue-600 border-t border-x border-b border-t-transparent border-x-transparent border-b-slate-300";
+const tabActive = [
+  "relative z-10 -mb-px",
+  "border-t border-x border-slate-300 border-b border-b-white",
+  "bg-white text-slate-900 font-semibold",
+  "shadow-[0_-1px_3px_rgba(15,23,42,0.07),inset_0_1px_0_rgba(255,255,255,1)]",
+].join(" ");
 
-const segmentActive = "bg-white text-slate-900 font-medium";
-const segmentInactive = "bg-transparent text-blue-500 hover:text-blue-600";
+const tabInactive = [
+  "border-t border-x border-slate-300/75 border-b-0",
+  "bg-gradient-to-b from-white via-slate-50/70 to-slate-100/70",
+  "text-blue-500 font-medium",
+  "shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_-1px_rgba(15,23,42,0.07)]",
+  "hover:from-white hover:via-white hover:to-slate-50 hover:border-slate-300 hover:text-blue-600",
+].join(" ");
+
+const segmentActive = [
+  "relative z-10 -mb-px",
+  "border-t border-x border-slate-300 border-b border-b-white",
+  "bg-white text-slate-900 font-semibold",
+  "shadow-[0_-1px_2px_rgba(15,23,42,0.07),inset_0_1px_0_rgba(255,255,255,1)]",
+].join(" ");
+
+const segmentInactive = [
+  "border-t border-x border-slate-300/75 border-b-0",
+  "bg-gradient-to-b from-white via-slate-50/70 to-slate-100/70",
+  "text-blue-500 font-medium",
+  "shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_3px_-1px_rgba(15,23,42,0.07)]",
+  "hover:from-white hover:via-white hover:to-slate-50 hover:border-slate-300 hover:text-blue-600",
+].join(" ");
 
 export function tabButtonClassName(selected: boolean, options?: { compact?: boolean }): string {
-  const padding = options?.compact ? "py-1.5 px-2" : "p-2.5";
+  const padding = options?.compact
+    ? selected
+      ? "py-1.5 px-2"
+      : "py-1 px-2"
+    : selected
+      ? "py-2.5 px-2.5"
+      : "py-2 px-2.5";
   const base = [
-    "flex-1 rounded-none",
+    "flex-1 rounded-t-md",
     padding,
     "text-center text-sm font-display leading-tight",
-    "transition-colors focus:outline-none",
+    "transition-[background-color,border-color,color] focus:outline-none",
   ].join(" ");
   return `${base} ${selected ? tabActive : tabInactive}`;
 }
 
 /** Equal-width segment control (e.g. Timeline round picker). */
 export function segmentButtonClassName(selected: boolean): string {
-  const base =
-    "flex-1 rounded-sm px-1 py-1 text-xs font-display leading-tight transition-colors focus:outline-none";
+  const padding = selected ? "px-1.5 py-1.5" : "px-1.5 py-1";
+  const base = [
+    "flex-1 rounded-t",
+    padding,
+    "text-xs font-display leading-tight",
+    "transition-[background-color,border-color,color] focus:outline-none",
+  ].join(" ");
   return `${base} ${selected ? segmentActive : segmentInactive}`;
 }
 
