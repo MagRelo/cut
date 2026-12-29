@@ -142,21 +142,22 @@ export const ContestLobbyView: React.FC<ContestLobbyViewProps> = ({
         ) : null}
         <div className={heroImage ? eventCardBodyClassName : eventCardSoloClassName}>
           {eventError ? (
-            <div className="border-b border-slate-300 p-4">
+            <div className="px-4 pt-3">
               <ErrorMessage message={eventError.message} />
             </div>
           ) : null}
           {fieldSportId && eventShell ? (
-            <div className="border-b border-slate-300">
+            <>
               <SportEventHeader
                 sportId={fieldSportId}
                 event={eventShell}
                 summarySurface="content"
               />
-            </div>
+              <div className="mx-4 border-t border-slate-200" />
+            </>
           ) : null}
 
-          <div className="border-b border-slate-300 px-4 py-3">
+          <div className="px-4 py-2.5">
             <ContestCard
               contest={contest}
               linkUserGroup
@@ -221,59 +222,59 @@ export const ContestLobbyView: React.FC<ContestLobbyViewProps> = ({
               ref={panelsRef}
               style={panelMinHeight != null ? { minHeight: panelMinHeight } : undefined}
             >
-            <TabPanels>
-              {viewModel.layout.showLineupsTab && fieldSportId ? (
+              <TabPanels>
+                {viewModel.layout.showLineupsTab && fieldSportId ? (
+                  <TabPanel className="p-4 focus:outline-none">
+                    <EventLineupsPanel
+                      contest={contest}
+                      sportId={fieldSportId}
+                      eventId={contest.eventId}
+                      eventMetadata={contest.event?.metadata}
+                      isAuthenticated={isAuthenticated}
+                      contestStateOnChain={contestStateOnChain}
+                    />
+                  </TabPanel>
+                ) : null}
+
                 <TabPanel className="p-4 focus:outline-none">
-                  <EventLineupsPanel
+                  <ContestPrimaryTab
                     contest={contest}
-                    sportId={fieldSportId}
-                    eventId={contest.eventId}
-                    eventMetadata={contest.event?.metadata}
-                    isAuthenticated={isAuthenticated}
-                    contestStateOnChain={contestStateOnChain}
-                  />
-                </TabPanel>
-              ) : null}
-
-              <TabPanel className="p-4 focus:outline-none">
-                <ContestPrimaryTab
-                  contest={contest}
-                  mode={viewModel.primary.mode}
-                  entryListOpensModal={viewModel.primary.entryListOpensModal}
-                  currentUserId={currentUserId}
-                  isContestDataPending={isContestDataPending}
-                  timelineData={timelineData}
-                  isTimelineLoading={isTimelineLoading}
-                />
-              </TabPanel>
-
-              {viewModel.layout.showPredictionsTab ? (
-                <TabPanel className="p-4 focus:outline-none">
-                  <ContestPredictionsPanel
-                    contest={contest}
-                    mode={viewModel.predictions.mode}
-                    placeWagerTabLocked={viewModel.predictions.placeWagerTabLocked}
-                  />
-                </TabPanel>
-              ) : null}
-
-              {viewModel.layout.showFeedTab ? (
-                <TabPanel unmount={false} className="p-4 focus:outline-none">
-                  <ContestFeedPanel
-                    contest={contest}
-                    streamClient={streamClient}
+                    mode={viewModel.primary.mode}
+                    entryListOpensModal={viewModel.primary.entryListOpensModal}
                     currentUserId={currentUserId}
-                    isLoading={isContestDataPending}
+                    isContestDataPending={isContestDataPending}
+                    timelineData={timelineData}
+                    isTimelineLoading={isTimelineLoading}
                   />
                 </TabPanel>
-              ) : null}
 
-              {viewModel.layout.showResultsTab ? (
-                <TabPanel className="p-4 focus:outline-none">
-                  <ContestResultsPanel contest={contest} isLoading={isContestDataPending} />
-                </TabPanel>
-              ) : null}
-            </TabPanels>
+                {viewModel.layout.showPredictionsTab ? (
+                  <TabPanel className="p-4 focus:outline-none">
+                    <ContestPredictionsPanel
+                      contest={contest}
+                      mode={viewModel.predictions.mode}
+                      placeWagerTabLocked={viewModel.predictions.placeWagerTabLocked}
+                    />
+                  </TabPanel>
+                ) : null}
+
+                {viewModel.layout.showFeedTab ? (
+                  <TabPanel unmount={false} className="p-4 focus:outline-none">
+                    <ContestFeedPanel
+                      contest={contest}
+                      streamClient={streamClient}
+                      currentUserId={currentUserId}
+                      isLoading={isContestDataPending}
+                    />
+                  </TabPanel>
+                ) : null}
+
+                {viewModel.layout.showResultsTab ? (
+                  <TabPanel className="p-4 focus:outline-none">
+                    <ContestResultsPanel contest={contest} isLoading={isContestDataPending} />
+                  </TabPanel>
+                ) : null}
+              </TabPanels>
             </div>
           </TabGroup>
         </div>

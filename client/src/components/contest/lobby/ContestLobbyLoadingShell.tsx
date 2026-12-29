@@ -54,15 +54,16 @@ export function ContestLobbyLoadingShell({
       ) : null}
       <div className={heroImage ? eventCardBodyClassName : eventCardSoloClassName}>
         {eventShell ? (
-          <div className="border-b border-slate-300">
+          <>
             <SportEventHeader
               sportId={eventShell.sportId}
               event={eventShell}
               summarySurface="content"
             />
-          </div>
+            <div className="mx-4 border-t border-slate-200" />
+          </>
         ) : null}
-        <div className="border-b border-slate-300 px-4 py-3">
+        <div className="px-4 py-2.5">
           <ContestCardSkeleton />
         </div>
         <ContestTabListSkeleton />

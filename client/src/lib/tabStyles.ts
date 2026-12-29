@@ -1,13 +1,10 @@
 /**
- * Equal-width folder tabs in a recessed rail — active tab rises out of the
- * content sheet below and bridges the bottom seam; inactive tabs sit tucked
- * behind it.
+ * Equal-width folder tabs integrated directly inside a single white card —
+ * active tab rises out of the content sheet below and bridges the bottom seam;
+ * inactive tabs sit tucked behind it. Aligned to the card's `px-4` content column.
  */
 export const tabListClassName = (...extra: string[]) =>
-  [
-    "flex items-end gap-1.5 border-b border-slate-300 bg-slate-100/90 px-2 pt-2 shadow-[inset_0_1px_3px_rgba(15,23,42,0.06)]",
-    ...extra,
-  ]
+  ["flex items-end gap-1.5 border-b border-slate-300 bg-white px-4 pt-1", ...extra]
     .filter(Boolean)
     .join(" ");
 

@@ -1,9 +1,8 @@
 import { useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Tab, TabGroup, TabList, TabPanel } from "@headlessui/react";
+import { Tab, TabGroup, TabList, TabPanel, TabPanels } from "@headlessui/react";
 import { Breadcrumbs } from "../components/common/Breadcrumbs";
 import { Modal } from "../components/common/Modal";
-import { PageSection } from "../components/layout/PageSection";
 import { UserGroupSettings } from "../components/userGroup/UserGroupSettings";
 import { UserGroupMemberManagement } from "../components/userGroup/UserGroupMemberManagement";
 import { UserGroupInvitePanel } from "../components/userGroup/UserGroupInvitePanel";
@@ -105,7 +104,7 @@ export const UserGroupDetailPage = () => {
   const showInvite = isAdmin || Boolean(userGroup.inviteCode || userGroup.inviteUrl);
 
   const membersContent = (
-    <div className="overflow-hidden rounded-b-lg border-x border-b border-slate-300 bg-white">
+    <>
       {showInvite ? (
         <UserGroupInvitePanel
           userGroupId={userGroup.id}
@@ -116,7 +115,7 @@ export const UserGroupDetailPage = () => {
           onInviteUpdated={() => refetch()}
         />
       ) : null}
-      <div className={showInvite ? "border-t border-slate-300 px-4 py-4" : "px-4 py-4"}>
+      <div className={showInvite ? "border-t border-slate-200 px-4 py-4" : "px-4 py-4"}>
         <UserGroupMemberManagement
           userGroupId={userGroup.id}
           members={userGroup.members}
@@ -124,21 +123,19 @@ export const UserGroupDetailPage = () => {
           onMemberRemoved={() => refetch()}
         />
       </div>
-    </div>
+    </>
   );
 
   const settingsContent = (
-    <PageSection variant="card" className="!rounded-t-none !border-t-0">
-      <UserGroupSettings
-        userGroupId={userGroup.id}
-        initialData={{
-          name: userGroup.name,
-          description: userGroup.description,
-        }}
-        onUpdated={() => refetch()}
-        onDeleted={handleDeleted}
-      />
-    </PageSection>
+    <UserGroupSettings
+      userGroupId={userGroup.id}
+      initialData={{
+        name: userGroup.name,
+        description: userGroup.description,
+      }}
+      onUpdated={() => refetch()}
+      onDeleted={handleDeleted}
+    />
   );
 
   return (
@@ -150,41 +147,43 @@ export const UserGroupDetailPage = () => {
         ]}
       />
 
-      <PageSection variant="card" className="!rounded-b-none !border-b-0 !shadow-none">
-        <h1 className="mb-1 font-display text-2xl font-bold leading-tight tracking-tight text-gray-900 sm:text-3xl">
-          {userGroup.name}
-        </h1>
-        {userGroup.description ? (
-          <p className="max-w-prose whitespace-pre-wrap font-display text-sm leading-relaxed text-gray-600 sm:text-base">
-            {userGroup.description}
-          </p>
-        ) : null}
-      </PageSection>
-
-      <TabGroup selectedIndex={selectedIndex} onChange={setSelectedIndex}>
-        <TabList className={tabListClassName("!rounded-none border-x border-t border-slate-300")}>
-          <Tab className={({ selected }: { selected: boolean }) => tabButtonClassName(selected)}>
-            Contests
-          </Tab>
-          <Tab className={({ selected }: { selected: boolean }) => tabButtonClassName(selected)}>
-            Members
-          </Tab>
-          {isAdmin ? (
-            <Tab className={({ selected }: { selected: boolean }) => tabButtonClassName(selected)}>
-              Settings
-            </Tab>
+      <section className="overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+        <div className="px-4 py-3">
+          <h1 className="mb-1 font-display text-2xl font-bold leading-tight tracking-tight text-gray-900 sm:text-3xl">
+            {userGroup.name}
+          </h1>
+          {userGroup.description ? (
+            <p className="max-w-prose whitespace-pre-wrap font-display text-sm leading-relaxed text-gray-600 sm:text-base">
+              {userGroup.description}
+            </p>
           ) : null}
-        </TabList>
-        <TabPanel className="focus:outline-none">
-          <div className="rounded-b-lg border-x border-b border-slate-300 bg-white p-4">
-            {contestContent}
-          </div>
-        </TabPanel>
-        <TabPanel className="focus:outline-none">{membersContent}</TabPanel>
-        {isAdmin ? (
-          <TabPanel className="focus:outline-none">{settingsContent}</TabPanel>
-        ) : null}
-      </TabGroup>
+        </div>
+
+        <TabGroup selectedIndex={selectedIndex} onChange={setSelectedIndex}>
+          <TabList className={tabListClassName()}>
+            <Tab className={({ selected }: { selected: boolean }) => tabButtonClassName(selected)}>
+              Contests
+            </Tab>
+            <Tab className={({ selected }: { selected: boolean }) => tabButtonClassName(selected)}>
+              Members
+            </Tab>
+            {isAdmin ? (
+              <Tab
+                className={({ selected }: { selected: boolean }) => tabButtonClassName(selected)}
+              >
+                Settings
+              </Tab>
+            ) : null}
+          </TabList>
+          <TabPanels>
+            <TabPanel className="p-4 focus:outline-none">{contestContent}</TabPanel>
+            <TabPanel className="focus:outline-none">{membersContent}</TabPanel>
+            {isAdmin ? (
+              <TabPanel className="p-4 focus:outline-none">{settingsContent}</TabPanel>
+            ) : null}
+          </TabPanels>
+        </TabGroup>
+      </section>
 
       <Modal
         isOpen={contestToDelete != null}
