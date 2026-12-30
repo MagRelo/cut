@@ -63,6 +63,20 @@ describe("readAccess", () => {
     ).toEqual({ kind: "account", account });
   });
 
+  it("is blocked when the smart wallet never arrives", () => {
+    expect(
+      readAccess({
+        ...base,
+        authenticated: true,
+        walletAddress: null,
+        accountError: "Your wallet is not ready. Try again.",
+      }),
+    ).toEqual({
+      kind: "blocked",
+      message: "Your wallet is not ready. Try again.",
+    });
+  });
+
   it("is blocked when the query failed", () => {
     expect(
       readAccess({
@@ -82,7 +96,9 @@ const signedIn: Access = { kind: "account", account };
 
 describe("protectedDecision", () => {
   it("renders while access is starting or an account is open", () => {
-    expect(protectedDecision({ kind: "starting", authenticated: true })).toEqual({ kind: "render" });
+    expect(protectedDecision({ kind: "starting", authenticated: true })).toEqual({
+      kind: "render",
+    });
     expect(protectedDecision(signedIn)).toEqual({ kind: "render" });
   });
 

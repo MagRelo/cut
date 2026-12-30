@@ -27,7 +27,7 @@ export const ContestCard = ({
     linkUserGroup && groupId && contest.userGroup?.name ? (
       <Link
         to={`/leagues/${groupId}`}
-        className="truncate hover:text-gray-700 hover:underline focus:outline-none focus-visible:underline"
+        className="truncate hover:text-blue-600 hover:underline focus:outline-none focus-visible:underline"
       >
         {groupName}
       </Link>
@@ -49,7 +49,7 @@ export const ContestCard = ({
   return (
     <div className="flex w-full min-w-0 items-center justify-between gap-2.5">
       <div className="min-w-0 flex-1 overflow-hidden">
-        <h3 className="text-grey-900 flex min-w-0 items-center gap-1.5 font-display text-base font-semibold leading-tight">
+        <h3 className="flex min-w-0 items-center gap-1.5 font-display text-base font-semibold leading-tight text-slate-900">
           {groupTitle}
         </h3>
       </div>

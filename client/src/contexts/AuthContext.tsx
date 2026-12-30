@@ -23,6 +23,7 @@ import { getTargetChainIdFromEnv } from "../config/targetChain";
 import { clearStoredReferralCode, getStoredReferralCode } from "../lib/referralCapture";
 import { preloadLineups } from "../lib/preloadData";
 import { readAccess, type Access } from "../lib/access";
+import { withSmartWalletAttempts } from "../lib/smartWalletAttempts";
 
 const ACCOUNT_OPEN_ERROR = "Could not connect to Play The Cut. Please try again.";
 
@@ -111,40 +112,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const chainOptions = { requiresAuth: true as const, chainId: targetChainId };
 
     const loadProfile = async (): Promise<AuthUser> => {
-      const profile = await apiClient.get<AuthUser>("/auth/me", chainOptions);
-      if (!profile.walletAddress) {
-        await apiClient.post("/auth/sync-wallets", undefined, chainOptions);
-        return await apiClient.get<AuthUser>("/auth/me", chainOptions);
-      }
-      return profile;
+      await apiClient.post("/auth/sync-wallets", undefined, chainOptions);
+      return await apiClient.get<AuthUser>("/auth/me", chainOptions);
     };
 
-    try {
-      return await loadProfile();
-    } catch (error) {
-      if (isApiError(error) && error.statusCode === 401 && error.code === "NEEDS_PROVISIONING") {
-        const referralCode = getStoredReferralCode();
-        const profile = await apiClient.post<AuthUser>("/auth/session", undefined, {
-          ...chainOptions,
-          headers: referralCode ? { "X-Cut-Referral-Code": referralCode } : undefined,
-        });
-        clearStoredReferralCode();
-        return profile;
-      }
-      if (
-        isApiError(error) &&
-        error.statusCode === 409 &&
-        error.code === "WALLET_NOT_PROVISIONED_FOR_CHAIN"
-      ) {
-        await apiClient.post("/auth/sync-wallets", undefined, chainOptions);
+    const attempt = async (): Promise<AuthUser> => {
+      try {
+        await apiClient.get<AuthUser>("/auth/me", chainOptions);
         return await loadProfile();
+      } catch (error) {
+        if (isApiError(error) && error.statusCode === 401 && error.code === "NEEDS_PROVISIONING") {
+          const referralCode = getStoredReferralCode();
+          const profile = await apiClient.post<AuthUser>("/auth/session", undefined, {
+            ...chainOptions,
+            headers: referralCode ? { "X-Cut-Referral-Code": referralCode } : undefined,
+          });
+          clearStoredReferralCode();
+          return profile;
+        }
+        if (
+          isApiError(error) &&
+          error.statusCode === 409 &&
+          error.code === "WALLET_NOT_PROVISIONED_FOR_CHAIN"
+        ) {
+          return await loadProfile();
+        }
+        throw error;
       }
-      throw error;
-    }
+    };
+
+    return withSmartWalletAttempts(attempt);
   }, []);
 
   const walletAddress = smartWalletClient?.account?.address ?? address ?? null;
-  const sessionEnabled = ready && authenticated && !!walletAddress;
+  const sessionEnabled = ready && authenticated;
 
   const profileQuery = useQuery({
     queryKey: queryKeys.user.profile(),
@@ -159,7 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authenticated,
     walletAddress,
     account: profileQuery.data,
-    accountPending: sessionEnabled && profileQuery.isPending,
+    accountPending: sessionEnabled && profileQuery.isFetching && profileQuery.data == null,
     accountError:
       sessionEnabled && profileQuery.isError && profileQuery.data == null
         ? apiErrorMessage(profileQuery.error, ACCOUNT_OPEN_ERROR)
@@ -169,9 +170,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const user: AuthUser | null = access.kind === "account" ? access.account : null;
 
   const paymentTokenAddress = getContractAddress(currentChainId ?? 0, "paymentTokenAddress");
-  const balanceAddress = (user?.walletAddress ??
-    smartWalletClient?.account?.address ??
-    address) as `0x${string}` | undefined;
+  const balanceAddress = (user?.walletAddress ?? smartWalletClient?.account?.address ?? address) as
+    | `0x${string}`
+    | undefined;
 
   const paymentBalanceEnabled = !!balanceAddress && !!paymentTokenAddress && !!user;
 
@@ -263,11 +264,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateUser = useCallback(
     async (updatedUser: { name?: string }) => {
       try {
-        const response = await apiClient.put<{ user: { id: string; name: string; userType: string } }>(
-          "/auth/update",
-          updatedUser,
-          { requiresAuth: true },
-        );
+        const response = await apiClient.put<{
+          user: { id: string; name: string; userType: string };
+        }>("/auth/update", updatedUser, { requiresAuth: true });
         queryClient.setQueryData<AuthUser | null>(queryKeys.user.profile(), (prev) =>
           prev ? { ...prev, name: response.user.name } : prev,
         );

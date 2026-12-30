@@ -19,17 +19,16 @@ export type AccessInput<TAccount extends AccessAccount = AccessAccount> = {
   accountPending: boolean;
 };
 
-/** Privy and the profile query stay behind this. A missing wallet stays `starting`. */
+/** Privy and the profile query stay behind this. A missing wallet stays `starting` until the query fails. */
 export function readAccess<TAccount extends AccessAccount>(
   input: AccessInput<TAccount>,
 ): Access<TAccount> {
   if (!input.privyReady) return { kind: "starting", authenticated: false };
   if (!input.authenticated) return { kind: "anonymous" };
   if (input.account) return { kind: "account", account: input.account };
-  if (!input.walletAddress || input.accountPending) {
-    return { kind: "starting", authenticated: true };
-  }
+  if (input.accountPending) return { kind: "starting", authenticated: true };
   if (input.accountError) return { kind: "blocked", message: input.accountError };
+  if (!input.walletAddress) return { kind: "starting", authenticated: true };
   return { kind: "starting", authenticated: true };
 }
 

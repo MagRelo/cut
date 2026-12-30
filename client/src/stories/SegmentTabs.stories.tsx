@@ -83,6 +83,40 @@ function CompactTabsDemo() {
   );
 }
 
+function IntegratedCardTabsDemo() {
+  const [selected, setSelected] = useState<"contest" | "commentary">("contest");
+  const tabs = [
+    { id: "contest" as const, label: "Contest" },
+    { id: "commentary" as const, label: "Commentary" },
+  ];
+
+  return (
+    <div className="w-full max-w-md overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+      <div className="px-4 py-3">
+        <p className="font-display text-lg font-bold text-slate-900">US Open</p>
+        <p className="font-display text-sm text-slate-600">BattleBots</p>
+      </div>
+      <div className={tabListClassName()} role="tablist">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={selected === tab.id}
+            className={tabButtonClassName(selected === tab.id)}
+            onClick={() => setSelected(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      <div className="p-4">
+        <p className="text-sm text-slate-700">Active tab: {selected}</p>
+      </div>
+    </div>
+  );
+}
+
 const meta = {
   title: "Patterns/Segment tabs",
   parameters: {
@@ -96,6 +130,10 @@ type Story = StoryObj;
 
 export const TabRow: Story = {
   render: () => <TabRowDemo />,
+};
+
+export const IntegratedCardTabs: Story = {
+  render: () => <IntegratedCardTabsDemo />,
 };
 
 export const SegmentRow: Story = {

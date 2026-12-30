@@ -4,6 +4,7 @@ import {
   isPrivyTestEmail,
   pickEvmWallet,
   resolveChainId,
+  SmartWalletNotReadyError,
   WalletConflictError,
 } from "./privyUserProvisioning.js";
 
@@ -81,6 +82,21 @@ describe("pickEvmWallet", () => {
       chainId: 84532,
     });
   });
+
+  it("returns null when only the embedded signer is present", () => {
+    const privyUser = {
+      id: "did:privy:1",
+      linked_accounts: [
+        {
+          type: "wallet",
+          chain_type: "ethereum",
+          address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        },
+      ],
+    } as Parameters<typeof pickEvmWallet>[0];
+
+    expect(pickEvmWallet(privyUser, 84532)).toBeNull();
+  });
 });
 
 describe("resolveSessionUser", () => {
@@ -115,9 +131,8 @@ describe("resolveSessionUser", () => {
   it("throws when wallet is required but missing", async () => {
     prismaMock.user.findUnique.mockResolvedValue({ id: "user-1", userType: "USER" });
     prismaMock.userWallet.findFirst.mockResolvedValue(null);
-    const { resolveSessionUser, WalletNotProvisionedError } = await import(
-      "./privyUserProvisioning.js"
-    );
+    const { resolveSessionUser, WalletNotProvisionedError } =
+      await import("./privyUserProvisioning.js");
 
     await expect(
       resolveSessionUser("did:privy:1", 84532, { requireWallet: true }),
@@ -196,6 +211,80 @@ describe("syncUserWalletsForPrivyUser", () => {
       WalletConflictError,
     );
   });
+
+  it("throws when the snapshot has no smart wallet", async () => {
+    const { syncUserWalletsForPrivyUser } = await import("./privyUserProvisioning.js");
+    const privyUser = {
+      id: "did:privy:1",
+      linked_accounts: [
+        {
+          type: "wallet",
+          chain_type: "ethereum",
+          address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        },
+      ],
+    } as Parameters<typeof pickEvmWallet>[0];
+
+    await expect(syncUserWalletsForPrivyUser("user-1", privyUser, 84532)).rejects.toBeInstanceOf(
+      SmartWalletNotReadyError,
+    );
+    expect(prismaMock.userWallet.create).not.toHaveBeenCalled();
+    expect(prismaMock.userWallet.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("stores the embedded signer and promotes the smart wallet", async () => {
+    const embedded = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const smart = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    prismaMock.userWallet.findFirst.mockResolvedValue({ ownerAddress: null });
+    prismaMock.userWallet.findUnique.mockResolvedValue(null);
+    prismaMock.userWallet.create.mockResolvedValue({});
+
+    const { syncUserWalletsForPrivyUser } = await import("./privyUserProvisioning.js");
+    await syncUserWalletsForPrivyUser(
+      "user-1",
+      {
+        id: "did:privy:1",
+        linked_accounts: [
+          { type: "wallet", chain_type: "ethereum", address: embedded },
+          { type: "smart_wallet", address: smart },
+        ],
+      } as Parameters<typeof pickEvmWallet>[0],
+      84532,
+    );
+
+    expect(prismaMock.userWallet.create).toHaveBeenCalledWith({
+      data: { userId: "user-1", chainId: 84532, publicKey: embedded, isPrimary: false },
+    });
+    expect(prismaMock.userWallet.create).toHaveBeenCalledWith({
+      data: { userId: "user-1", chainId: 8453, publicKey: smart, isPrimary: false },
+    });
+    expect(prismaMock.userWallet.create).toHaveBeenCalledWith({
+      data: { userId: "user-1", chainId: 84532, publicKey: smart, isPrimary: false },
+    });
+    expect(prismaMock.userWallet.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", chainId: 84532, publicKey: smart },
+      data: { isPrimary: true },
+    });
+  });
+
+  it("leaves an owner-keyed primary unchanged", async () => {
+    prismaMock.userWallet.findFirst.mockResolvedValue({ ownerAddress: "0xabc" });
+    const { syncUserWalletsForPrivyUser } = await import("./privyUserProvisioning.js");
+
+    await syncUserWalletsForPrivyUser(
+      "user-1",
+      {
+        id: "did:privy:1",
+        linked_accounts: [
+          { type: "smart_wallet", address: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+        ],
+      } as Parameters<typeof pickEvmWallet>[0],
+      84532,
+    );
+
+    expect(prismaMock.userWallet.create).not.toHaveBeenCalled();
+    expect(prismaMock.userWallet.updateMany).not.toHaveBeenCalled();
+  });
 });
 
 const INVITER = "0x14c110d971ef58dfeda15767a89aa3b0d9ea857e";
@@ -206,9 +295,7 @@ const GROUP_ID = `0x${"11".repeat(32)}`;
 function inviterUserRow(overrides?: {
   wallets?: Array<{ publicKey: string; chainId: number; isPrimary: boolean }>;
 }) {
-  const wallets = overrides?.wallets ?? [
-    { publicKey: INVITER, chainId: 84532, isPrimary: true },
-  ];
+  const wallets = overrides?.wallets ?? [{ publicKey: INVITER, chainId: 84532, isPrimary: true }];
   return {
     id: "inviter",
     wallets,
@@ -317,24 +404,28 @@ describe("provisionUserFromPrivy referral", () => {
     prismaMock.userWallet.findUnique.mockResolvedValue(null);
     prismaMock.userWallet.create.mockResolvedValue({});
     prismaMock.$transaction.mockResolvedValue([]);
-    prismaMock.user.findUnique.mockImplementation(async (args: { where?: Record<string, unknown> }) => {
-      if (args?.where?.referralCode === INVITER_CODE) {
-        return inviterUserRow();
-      }
-      if (args?.where?.referralCode) {
+    prismaMock.user.findUnique.mockImplementation(
+      async (args: { where?: Record<string, unknown> }) => {
+        if (args?.where?.referralCode === INVITER_CODE) {
+          return inviterUserRow();
+        }
+        if (args?.where?.referralCode) {
+          return null;
+        }
+        if (args?.where?.privyUserId || args?.where?.id) {
+          return { id: "new-user", userType: "USER" };
+        }
         return null;
-      }
-      if (args?.where?.privyUserId || args?.where?.id) {
-        return { id: "new-user", userType: "USER" };
-      }
-      return null;
-    });
-    prismaMock.userWallet.findFirst.mockImplementation(async (args: { where?: { isPrimary?: boolean } }) => {
-      if (args?.where?.isPrimary) {
-        return { publicKey: INVITEE };
-      }
-      return null;
-    });
+      },
+    );
+    prismaMock.userWallet.findFirst.mockImplementation(
+      async (args: { where?: { isPrimary?: boolean } }) => {
+        if (args?.where?.isPrimary) {
+          return { publicKey: INVITEE };
+        }
+        return null;
+      },
+    );
   }
 
   beforeEach(() => {
@@ -348,24 +439,30 @@ describe("provisionUserFromPrivy referral", () => {
   });
 
   it("binds an agent email instead of creating a second user", async () => {
-    prismaMock.user.findFirst.mockImplementation(async (args: { where?: { userType?: string } }) => {
-      if (args?.where?.userType === "AGENT") {
-        return { id: "agent-1", email: "new@example.com", userType: "AGENT", privyUserId: null };
-      }
-      return null;
-    });
-    prismaMock.user.findUnique.mockImplementation(async (args: { where?: Record<string, unknown> }) => {
-      if (args?.where?.privyUserId || args?.where?.id) {
-        return { id: "agent-1", userType: "AGENT", email: "new@example.com" };
-      }
-      return null;
-    });
-    prismaMock.userWallet.findFirst.mockImplementation(async (args: { where?: { isPrimary?: boolean } }) => {
-      if (args?.where?.isPrimary) {
-        return { publicKey: "0x1111111111111111111111111111111111111111", ownerAddress: "0xabc" };
-      }
-      return null;
-    });
+    prismaMock.user.findFirst.mockImplementation(
+      async (args: { where?: { userType?: string } }) => {
+        if (args?.where?.userType === "AGENT") {
+          return { id: "agent-1", email: "new@example.com", userType: "AGENT", privyUserId: null };
+        }
+        return null;
+      },
+    );
+    prismaMock.user.findUnique.mockImplementation(
+      async (args: { where?: Record<string, unknown> }) => {
+        if (args?.where?.privyUserId || args?.where?.id) {
+          return { id: "agent-1", userType: "AGENT", email: "new@example.com" };
+        }
+        return null;
+      },
+    );
+    prismaMock.userWallet.findFirst.mockImplementation(
+      async (args: { where?: { isPrimary?: boolean } }) => {
+        if (args?.where?.isPrimary) {
+          return { publicKey: "0x1111111111111111111111111111111111111111", ownerAddress: "0xabc" };
+        }
+        return null;
+      },
+    );
     const { provisionUserFromPrivy } = await import("./privyUserProvisioning.js");
     const session = await provisionUserFromPrivy(privyUser, 84532);
     expect(session.userId).toBe("agent-1");
@@ -377,13 +474,15 @@ describe("provisionUserFromPrivy referral", () => {
   });
 
   it("creates the user when the referral code is unknown", async () => {
-    prismaMock.user.findUnique.mockImplementation(async (args: { where?: Record<string, unknown> }) => {
-      if (args?.where?.referralCode) return null;
-      if (args?.where?.privyUserId || args?.where?.id) {
-        return { id: "new-user", userType: "USER" };
-      }
-      return null;
-    });
+    prismaMock.user.findUnique.mockImplementation(
+      async (args: { where?: Record<string, unknown> }) => {
+        if (args?.where?.referralCode) return null;
+        if (args?.where?.privyUserId || args?.where?.id) {
+          return { id: "new-user", userType: "USER" };
+        }
+        return null;
+      },
+    );
     const { provisionUserFromPrivy } = await import("./privyUserProvisioning.js");
     const session = await provisionUserFromPrivy(privyUser, 84532, { referralCode: INVITER_CODE });
 
@@ -426,6 +525,25 @@ describe("provisionUserFromPrivy referral", () => {
         }),
       }),
     );
+  });
+
+  it("does not create a user from an embedded signer alone", async () => {
+    const { provisionUserFromPrivy } = await import("./privyUserProvisioning.js");
+    const embeddedOnly = {
+      id: "did:privy:new",
+      linked_accounts: [
+        {
+          type: "wallet",
+          chain_type: "ethereum",
+          address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        },
+      ],
+    } as typeof privyUser;
+
+    await expect(provisionUserFromPrivy(embeddedOnly, 84532)).rejects.toBeInstanceOf(
+      SmartWalletNotReadyError,
+    );
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
 
   it("creates Privy dashboard test emails as userType TEST", async () => {
