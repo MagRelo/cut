@@ -36,11 +36,25 @@ const pointsTotal = `${scoreTotalCell} ${pointsRowY}`;
 interface GolfParticipantScorecardProps {
   tournamentData: TournamentPlayerData | undefined;
   selectedRound: number;
+  scoringStartedAt?: string | Date | null;
+}
+
+function formatScoringStart(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export const GolfParticipantScorecard: React.FC<GolfParticipantScorecardProps> = ({
   tournamentData,
   selectedRound,
+  scoringStartedAt,
 }) => {
   const getRoundData = (roundNumber: number) => {
     const roundKey = `r${roundNumber}` as keyof Pick<
@@ -155,8 +169,15 @@ export const GolfParticipantScorecard: React.FC<GolfParticipantScorecardProps> =
       })()
     : null;
 
+  const scoringStartLabel = scoringStartedAt ? formatScoringStart(scoringStartedAt) : "";
+
   return (
     <div className="bg-white">
+      {scoringStartLabel ? (
+        <p className="border-t border-slate-300 px-3 py-2 font-display text-xs text-slate-600">
+          Scoring started {scoringStartLabel}
+        </p>
+      ) : null}
       <div className="overflow-x-auto">
         {hasHoleData ? (
           <table className="min-w-full border-collapse">

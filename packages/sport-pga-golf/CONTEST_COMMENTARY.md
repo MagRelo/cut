@@ -188,13 +188,12 @@ deltas are not a live feed signal.
 
 ### Narrative pattern: event → result
 
-Live feed updates treat tournament player scoring or board movement as the
+Live feed updates treat tournament player scoring as the
 **event** and contest movement as the **result**. Copy should read
-causally—golfer score or board/bonus change first, then what it does to a
-user's position, ownership edge, or paid-cut status. Consequence-first openings
-are allowed when the sentence still reads causally. Mention position bonus only
-when `bonusDelta` is non-zero; cosmetic place changes and zero-bonus beats stay
-out of the copy. Never invent hole results, board places, or bonus points beyond
+causally—golfer hole result first, then what it does to a
+user's FORM, position, ownership edge, or paid-cut status. Consequence-first openings
+are allowed when the sentence still reads causally. Contest points come from holes
+only. Never invent hole results or board places beyond
 the supplied fact pack. Never write “leverage” or quote internal ownership
 analytics as numbers; at most one numeric contest-score pair per item.
 

@@ -50,9 +50,9 @@ export type ContestType = "PUBLIC" | "PRIVATE" | "INVITE_ONLY";
 // Contract-aligned primary gates (ContestController.state → ContestStatus).
 // Prefer on-chain state when available; event status does not gate these.
 
-/** `addPrimaryPosition` — OPEN only. */
+/** `addPrimaryPosition` — OPEN or ACTIVE. */
 export function canAddPrimaryPosition(contestStatus: ContestStatus): boolean {
-  return contestStatus === "OPEN";
+  return contestStatus === "OPEN" || contestStatus === "ACTIVE";
 }
 
 /** `removePrimaryPosition` — OPEN or CANCELLED (full refund). */

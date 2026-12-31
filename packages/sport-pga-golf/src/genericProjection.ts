@@ -140,7 +140,9 @@ export function remainingRoundPlan(
     typeof data?.leaderboardPosition === "string"
       ? data.leaderboardPosition.toUpperCase()
       : "";
-  if (position === "CUT" || position === "WD") return [];
+  if (position === "CUT" || position === "WD" || position === "DQ" || position === "MDF") {
+    return [];
+  }
   if (
     typeof currentPeriod !== "number" ||
     currentPeriod < 1 ||

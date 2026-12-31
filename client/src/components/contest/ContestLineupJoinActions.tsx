@@ -2,7 +2,7 @@ import React, { Fragment } from "react";
 import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from "@headlessui/react";
 import type { Contest } from "../../types/contest";
 import { canAddPrimaryPosition, canRemovePrimaryPosition } from "../../types/contest";
-import { effectiveContestStatus } from "../../lib/lineupEditable";
+import { CONTEST_LINEUP_CAP, effectiveContestStatus } from "../../lib/lineupEditable";
 import type { useContestLineupEntry } from "../../hooks/useContestLineupEntry";
 import { CheckIcon } from "@heroicons/react/24/outline";
 import { Button } from "../common/Button";
@@ -111,6 +111,11 @@ export const ContestLineupJoinFooter: React.FC<ContestLineupJoinFooterProps> = (
 
   return (
     <div className={joinActionsFooterClassName}>
+      <div className="mb-2 space-y-0.5 text-center font-display text-xs leading-relaxed text-slate-600">
+        <p>Enter anytime. A golfer needs at least 10 holes left.</p>
+        <p>Your golfers score holes they finish after you enter.</p>
+        <p>Highest FORM wins. 50 is an average day, 75 is strong, 100 is exceptional.</p>
+      </div>
       {onChain ? (
         <TxButton
           phase={phase}
@@ -160,7 +165,8 @@ export const ContestLineupJoinActions: React.FC<ContestLineupJoinActionsProps> =
   const isEntered = entry.enteredLineupsMap.has(lineupId);
   const isProcessing = entry.isLineupProcessing(lineupId);
   const status = effectiveContestStatus(contest.status, contestStateOnChain);
-  const canJoin = canAddPrimaryPosition(status);
+  const atLineupCap = entry.enteredLineupsMap.size >= CONTEST_LINEUP_CAP;
+  const canJoin = canAddPrimaryPosition(status) && !atLineupCap;
   const canLeave = canRemovePrimaryPosition(status);
 
   const footer = (

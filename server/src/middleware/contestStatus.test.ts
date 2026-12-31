@@ -58,8 +58,18 @@ describe("requireContestPrimaryActionsUnlocked", () => {
     expect(json).not.toHaveBeenCalled();
   });
 
-  it("blocks POST join when on-chain ACTIVE even if DB is OPEN", async () => {
+  it("allows POST join when on-chain ACTIVE even if DB is OPEN", async () => {
     readContestState.mockResolvedValue(ContestState.ACTIVE);
+    const { c, json, next } = mockContext("POST");
+
+    await requireContestPrimaryActionsUnlocked(c as never, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it("blocks POST join when on-chain LOCKED", async () => {
+    readContestState.mockResolvedValue(ContestState.LOCKED);
     const { c, json, next } = mockContext("POST");
 
     await requireContestPrimaryActionsUnlocked(c as never, next);
@@ -68,7 +78,7 @@ describe("requireContestPrimaryActionsUnlocked", () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         error: "Contest primary actions are locked",
-        contestStatus: "ACTIVE",
+        contestStatus: "LOCKED",
       }),
       403,
     );

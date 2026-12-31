@@ -190,7 +190,8 @@ export type ScoutContest = {
   rosterSize: number;
   predictionRange: { min: number; max: number };
   fieldCount: number;
-  alreadyEntered: false;
+  alreadyEntered: boolean;
+  entryCount: number;
   event: { id: string; name: string; start: string | null; end: string | null; status: string };
   fit: string[];
 };
@@ -217,6 +218,8 @@ export type PicksBrief = {
   };
   lineup: { lineupId: string; candidates: string[]; prediction: unknown } | null;
   entry: { lineupId: string; position: number | null; total: number | null } | null;
+  lineups: { lineupId: string; candidates: string[]; prediction: unknown }[];
+  entries: { lineupId: string; position: number | null; total: number | null }[];
   candidates: BotCandidate[];
 };
 

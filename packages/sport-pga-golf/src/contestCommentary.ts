@@ -12,8 +12,15 @@ import {
   type GenericScoringModel,
   type RemainingRoundPlan,
 } from "./genericProjection.js";
-import { positionBonus } from "./live-scores.js";
 import { rankGolfEntries } from "./ranking.js";
+import {
+  GOLF_FORM_K,
+  GOLF_FORM_MULTIPLIER,
+  GOLF_FORM_PRIOR,
+  golfHolesFinished,
+  golfStablefordTotal,
+  type GolfEntrySnapshot,
+} from "./form.js";
 
 export interface ContestCommentaryAnalysisOptions {
   simulations?: number;
@@ -27,6 +34,7 @@ export interface ContestCommentaryEntry {
   prediction: unknown | null;
   createdAt: Date;
   eventParticipantIds: string[];
+  entrySnapshot?: unknown;
 }
 
 export interface ContestCommentaryParticipant {
@@ -275,11 +283,62 @@ function leaderboardStatus(scoreData: unknown): string {
 }
 
 function stablefordNow(participant: ContestCommentaryParticipant): number {
+  const holes = golfHolesFinished(participant.scoreData);
+  const holePoints = golfStablefordTotal(participant.scoreData);
+  if (holes > 0 && holePoints === 0 && participant.total !== 0) {
+    return participant.total;
+  }
+  if (holes > 0) return holePoints;
   const direct = scoreDataNumber(participant.scoreData, "stableford");
   if (direct != null) return direct;
-  const cut = scoreDataNumber(participant.scoreData, "cut") ?? 0;
-  const bonus = scoreDataNumber(participant.scoreData, "bonus") ?? 0;
-  return participant.total - cut - bonus;
+  return participant.total;
+}
+
+function snapshotPicks(snapshot: unknown): Map<string, { holesFinished: number; stableford: number }> {
+  const picks =
+    snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+      ? (snapshot as GolfEntrySnapshot).picks
+      : null;
+  const map = new Map<string, { holesFinished: number; stableford: number }>();
+  if (!Array.isArray(picks)) return map;
+  for (const pick of picks) {
+    if (!pick || typeof pick.eventParticipantId !== "string") continue;
+    map.set(pick.eventParticipantId, {
+      holesFinished: typeof pick.holesFinished === "number" ? pick.holesFinished : 0,
+      stableford: typeof pick.stableford === "number" ? pick.stableford : 0,
+    });
+  }
+  return map;
+}
+
+function formFromCounts(points: number, holes: number): { score: number; rankScore: number } {
+  const rankedPph = (points + GOLF_FORM_PRIOR * GOLF_FORM_K) / (holes + GOLF_FORM_K);
+  return {
+    score: Math.round(GOLF_FORM_MULTIPLIER * rankedPph),
+    rankScore: rankedPph,
+  };
+}
+
+function scoreCommentaryEntry(
+  entry: ContestCommentaryEntry,
+  participantsById: Map<string, ContestCommentaryParticipant>,
+  remainingPoints?: Map<string, number>,
+  remainingHoles?: Map<string, number>,
+): { score: number; rankScore: number } {
+  const snap = snapshotPicks(entry.entrySnapshot);
+  let holes = 0;
+  let points = 0;
+  for (const eventParticipantId of entry.eventParticipantIds) {
+    const participant = participantsById.get(eventParticipantId);
+    const start = snap.get(eventParticipantId) ?? { holesFinished: 0, stableford: 0 };
+    const currentHoles = participant ? golfHolesFinished(participant.scoreData) : 0;
+    const currentPoints = participant ? stablefordNow(participant) : 0;
+    holes +=
+      Math.max(0, currentHoles - start.holesFinished) +
+      (remainingHoles?.get(eventParticipantId) ?? 0);
+    points += currentPoints - start.stableford + (remainingPoints?.get(eventParticipantId) ?? 0);
+  }
+  return formFromCounts(points, holes);
 }
 
 function probability(value: number): number {
@@ -333,22 +392,6 @@ function scoreLineupFromTotals(
     const pickRate = pickRates?.[eventParticipantId] ?? 0;
     return sum + adjustPickScore(total, pickRate, rules).adjustedScore;
   }, 0);
-}
-
-function assignFinishBonuses(
-  projectedStrokes: Map<string, number>,
-): Map<string, number> {
-  const sorted = [...projectedStrokes].sort((a, b) => a[1] - b[1]);
-  const bonuses = new Map<string, number>();
-  let previousScore: number | null = null;
-  let position = 0;
-  for (let index = 0; index < sorted.length; index++) {
-    const [participantId, score] = sorted[index]!;
-    if (score !== previousScore) position = index + 1;
-    bonuses.set(participantId, positionBonus(String(position)));
-    previousScore = score;
-  }
-  return bonuses;
 }
 
 function madeCutIds(
@@ -521,24 +564,23 @@ export function analyzeContestCommentary(
         }
       : {}),
   };
-  const currentTotals = new Map(
-    states.map((state) => [
-      state.participant.eventParticipantId,
-      state.participant.total,
+  const participantsById = new Map(
+    input.participants.map((participant) => [
+      participant.eventParticipantId,
+      participant,
     ]),
   );
   const currentRanked = rankGolfEntries(
-    entries.map((entry) => ({
-      entryId: entry.entryId,
-      prediction: entry.prediction,
-      createdAt: entry.createdAt,
-      score: scoreLineupFromTotals(
-        entry.eventParticipantIds,
-        currentTotals,
-        input.pickRates,
-        input.popularity,
-      ),
-    })),
+    entries.map((entry) => {
+      const scored = scoreCommentaryEntry(entry, participantsById);
+      return {
+        entryId: entry.entryId,
+        prediction: entry.prediction,
+        createdAt: entry.createdAt,
+        score: scored.score,
+        rankScore: scored.rankScore,
+      };
+    }),
   );
   const currentById = new Map(currentRanked.map((entry) => [entry.entryId, entry]));
   const leaderScore = currentRanked[0]?.score ?? 0;
@@ -568,27 +610,29 @@ export function analyzeContestCommentary(
     }
 
     const madeCut = madeCutIds(states, strokesThroughRoundTwo, period);
-    const projectedStrokes = new Map<string, number>();
     const remainingByParticipant = new Map<string, number>();
+    const remainingHolesByParticipant = new Map<string, number>();
     const holeInOnesByParticipant = new Map<string, number>();
     const negativeHolesByParticipant = new Map<string, number>();
     for (const state of states) {
       const id = state.participant.eventParticipantId;
       if (!madeCut.has(id)) continue;
-      let strokes = state.leaderboardNow;
       let stableford = 0;
       let holeInOnes = 0;
       let negativeHoles = 0;
+      let holes = 0;
+      for (const plan of state.plans) {
+        if (plan.round <= 2 || madeCut.has(id)) holes += plan.pars.length;
+      }
       for (const [round, outcome] of sampledById.get(id) ?? []) {
         if (round <= 2 || madeCut.has(id)) {
-          strokes += outcome.strokesToPar;
           stableford += outcome.stableford;
           holeInOnes += outcome.holeInOnes;
           negativeHoles += outcome.negativeHoles;
         }
       }
-      projectedStrokes.set(id, strokes);
       remainingByParticipant.set(id, stableford);
+      remainingHolesByParticipant.set(id, holes);
       holeInOnesByParticipant.set(id, holeInOnes);
       negativeHolesByParticipant.set(id, negativeHoles);
     }
@@ -597,6 +641,10 @@ export function analyzeContestCommentary(
         let stableford = 0;
         let holeInOnes = 0;
         let negativeHoles = 0;
+        let holes = 0;
+        for (const plan of state.plans) {
+          if (plan.round <= 2) holes += plan.pars.length;
+        }
         for (const [round, outcome] of
           sampledById.get(state.participant.eventParticipantId) ?? []) {
           if (round <= 2) {
@@ -606,6 +654,7 @@ export function analyzeContestCommentary(
           }
         }
         remainingByParticipant.set(state.participant.eventParticipantId, stableford);
+        remainingHolesByParticipant.set(state.participant.eventParticipantId, holes);
         holeInOnesByParticipant.set(
           state.participant.eventParticipantId,
           holeInOnes,
@@ -617,34 +666,21 @@ export function analyzeContestCommentary(
       }
     }
 
-    const finishBonuses = assignFinishBonuses(projectedStrokes);
-    const projectedTotals = new Map<string, number>();
-    for (const state of states) {
-      const id = state.participant.eventParticipantId;
-      const madeCutBonus = madeCut.has(id) ? 3 : 0;
-      projectedTotals.set(
-        id,
-        state.stablefordNow +
-          (remainingByParticipant.get(id) ?? 0) +
-          madeCutBonus +
-          (finishBonuses.get(id) ?? 0),
-      );
-    }
-
     const ranked = rankGolfEntries(
       entries.map((entry) => {
-        const score = scoreLineupFromTotals(
-          entry.eventParticipantIds,
-          projectedTotals,
-          input.pickRates,
-          input.popularity,
+        const scored = scoreCommentaryEntry(
+          entry,
+          participantsById,
+          remainingByParticipant,
+          remainingHolesByParticipant,
         );
-        projectedScores.get(entry.entryId)!.push(score);
+        projectedScores.get(entry.entryId)!.push(scored.score);
         return {
           entryId: entry.entryId,
           prediction: entry.prediction,
           createdAt: entry.createdAt,
-          score,
+          score: scored.score,
+          rankScore: scored.rankScore,
         };
       }),
     );

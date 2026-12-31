@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  cutBonus,
-  positionBonus,
-  transformGolfParticipantScores,
-} from "@cut/sport-pga-golf";
+import { transformGolfParticipantScores } from "@cut/sport-pga-golf";
 
 describe("transformGolfParticipantScores", () => {
-  it("applies position and cut bonuses without scorecard", () => {
+  it("writes hole Stableford only and omits cut/position bonuses", () => {
     const result = transformGolfParticipantScores(
       { scoringData: { position: "T2", total: "-5" } },
       null,
@@ -16,11 +12,11 @@ describe("transformGolfParticipantScores", () => {
 
     expect(result).toMatchObject({
       leaderboardPosition: "T2",
-      bonus: 5,
-      cut: 3,
       stableford: null,
-      total: 8,
+      total: 0,
     });
+    expect(result).not.toHaveProperty("bonus");
+    expect(result).not.toHaveProperty("cut");
   });
 
   it("sums stableford across four rounds from scorecard holes", () => {
@@ -48,20 +44,5 @@ describe("transformGolfParticipantScores", () => {
     expect(result?.stableford).toBe(8);
     expect(result?.total).toBe(8);
     expect(result?.r2?.total).toBe(2);
-  });
-});
-
-describe("positionBonus", () => {
-  it("awards top-three bonuses", () => {
-    expect(positionBonus("1")).toBe(10);
-    expect(positionBonus("T3")).toBe(3);
-    expect(positionBonus("12")).toBe(0);
-  });
-});
-
-describe("cutBonus", () => {
-  it("awards cut survival points when cut has been made", () => {
-    expect(cutBonus("40", true)).toBe(3);
-    expect(cutBonus("CUT", true)).toBe(0);
   });
 });

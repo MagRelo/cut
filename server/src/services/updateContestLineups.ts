@@ -224,25 +224,56 @@ export async function updateContestLineupsForEvent(
       const eventParticipantIds = contestLineup.lineup.picks.map(
         (pick) => pick.eventParticipantId,
       );
-      const { baseScore, score, popularityBonus } = sumLineupScores(
-        eventParticipantIds,
-        totalsByEventParticipantId,
-        isOpen ? null : pickPopularity,
-      );
+
+      let score: number;
+      let baseScore: number;
+      let popularityBonus: number;
+      let holes = contestLineup.holes;
+      let points = contestLineup.points;
+      let rankedPph = contestLineup.rankedPph;
+
+      if (module.scoreContestEntry) {
+        const scored = await module.scoreContestEntry({
+          eventId,
+          eventParticipantIds,
+          entrySnapshot: contestLineup.entrySnapshot,
+        });
+        score = scored.score;
+        baseScore = scored.points;
+        popularityBonus = 0;
+        holes = scored.holes;
+        points = scored.points;
+        rankedPph = scored.rankedPph;
+      } else {
+        const summed = sumLineupScores(
+          eventParticipantIds,
+          totalsByEventParticipantId,
+          isOpen ? null : pickPopularity,
+        );
+        score = summed.score;
+        baseScore = summed.baseScore;
+        popularityBonus = summed.popularityBonus;
+      }
 
       const scoreChanged =
         contestLineup.score !== score ||
         contestLineup.baseScore !== baseScore ||
-        contestLineup.popularityBonus !== popularityBonus;
+        contestLineup.popularityBonus !== popularityBonus ||
+        contestLineup.holes !== holes ||
+        contestLineup.points !== points ||
+        contestLineup.rankedPph !== rankedPph;
 
       contestLineup.score = score;
       contestLineup.baseScore = baseScore;
       contestLineup.popularityBonus = popularityBonus;
+      contestLineup.holes = holes;
+      contestLineup.points = points;
+      contestLineup.rankedPph = rankedPph;
 
       if (scoreChanged) {
         await prisma.contestLineup.update({
           where: { id: contestLineup.id },
-          data: { score, baseScore, popularityBonus },
+          data: { score, baseScore, popularityBonus, holes, points, rankedPph },
         });
         changedLineupIds.add(contestLineup.id);
         scoreWrites++;
@@ -255,6 +286,7 @@ export async function updateContestLineupsForEvent(
       lineups.map((lineup) => ({
         entryId: contestLineupEntryKey(lineup),
         score: lineup.score,
+        rankScore: lineup.rankedPph ?? lineup.score,
         prediction: lineup.lineup.prediction,
         createdAt: lineup.createdAt,
       })),

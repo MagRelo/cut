@@ -180,9 +180,9 @@ export interface BatchOperationResult {
 // Contract-aligned primary gates (ContestController.state → ContestStatus).
 // Event status only drives cron activate/settle — not these helpers.
 
-/** `addPrimaryPosition` — OPEN only. */
+/** `addPrimaryPosition` — OPEN or ACTIVE. */
 export function canAddPrimaryPosition(contestStatus: ContestStatus): boolean {
-  return contestStatus === "OPEN";
+  return contestStatus === "OPEN" || contestStatus === "ACTIVE";
 }
 
 /** `removePrimaryPosition` — OPEN or CANCELLED (full refund). */

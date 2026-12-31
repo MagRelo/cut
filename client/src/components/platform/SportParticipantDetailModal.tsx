@@ -16,6 +16,7 @@ export interface SportParticipantDetailModalProps {
   eventMetadata?: unknown;
   onShare?: (candidate: Candidate) => void;
   rowTrailing?: "scorecard" | "share";
+  scoringStartedAt?: string | Date | null;
 }
 
 export const SportParticipantDetailModal: React.FC<SportParticipantDetailModalProps> = ({
@@ -28,6 +29,7 @@ export const SportParticipantDetailModal: React.FC<SportParticipantDetailModalPr
   eventMetadata,
   onShare,
   rowTrailing = "share",
+  scoringStartedAt,
 }) => {
   const plugin = useRequiredSportUIPlugin(sportId);
   const scope = useOptionalEventScope();
@@ -105,6 +107,7 @@ export const SportParticipantDetailModal: React.FC<SportParticipantDetailModalPr
                       candidate={displayCandidate}
                       status={status}
                       eventMetadata={resolvedMetadata}
+                      scoringStartedAt={scoringStartedAt}
                       rowTrailing={rowTrailing}
                       onShare={
                         rowTrailing === "share"

@@ -32,7 +32,7 @@ import {
 import { ContestState } from "../services/shared/types.js";
 
 describe("contestAllowsLineupEdits", () => {
-  it("allows OPEN only (same as addPrimaryPosition)", () => {
+  it("allows OPEN only for entered lineup edits", () => {
     expect(contestAllowsLineupEdits("OPEN")).toBe(true);
     expect(contestAllowsLineupEdits("ACTIVE")).toBe(false);
   });
@@ -108,7 +108,7 @@ describe("getLineupEditBlock", () => {
     expect(result).toEqual({ code: "event_not_editable", eventStatus: "COMPLETE" });
   });
 
-  it("blocks contest-scoped lineup when contest is ACTIVE (ignores event)", async () => {
+  it("blocks an entered contest lineup when contest is ACTIVE (ignores event)", async () => {
     findFirst.mockResolvedValue({
       eventId: "event-1",
       contestId: "contest-1",
@@ -138,7 +138,7 @@ describe("getLineupEditBlock", () => {
     expect(getEventStatus).not.toHaveBeenCalled();
   });
 
-  it("returns null when contest-scoped lineup is OPEN on-chain", async () => {
+  it("returns null when contest-scoped lineup is OPEN on-chain and event is scheduled", async () => {
     findFirst.mockResolvedValue({
       eventId: "event-1",
       contestId: "contest-1",
@@ -155,16 +155,36 @@ describe("getLineupEditBlock", () => {
         },
       ],
     });
-    findUnique.mockResolvedValue({
-      id: "contest-1",
-      status: "OPEN",
-      address: "0xabc",
-      chainId: 84532,
-    });
     readContestState.mockResolvedValue(ContestState.OPEN);
+    getEventStatus.mockResolvedValue("SCHEDULED");
 
     const result = await getLineupEditBlock("lineup-1", "user-1");
 
     expect(result).toBeNull();
+  });
+
+  it("blocks an entered lineup when the event is LIVE even if the contest is still OPEN", async () => {
+    findFirst.mockResolvedValue({
+      eventId: "event-1",
+      contestId: "contest-1",
+      event: { sportId: "pga-golf" },
+      contestLineups: [
+        {
+          contestId: "contest-1",
+          contest: {
+            id: "contest-1",
+            status: "OPEN",
+            address: "0xabc",
+            chainId: 84532,
+          },
+        },
+      ],
+    });
+    readContestState.mockResolvedValue(ContestState.OPEN);
+    getEventStatus.mockResolvedValue("LIVE");
+
+    const result = await getLineupEditBlock("lineup-1", "user-1");
+
+    expect(result).toEqual({ code: "event_not_editable", eventStatus: "LIVE" });
   });
 });

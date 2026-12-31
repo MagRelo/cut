@@ -48,6 +48,9 @@ interface SportModule {
   // Contest lifecycle gates
   shouldActivateContest(eventStatus): boolean;
   shouldSettleContest(eventStatus): boolean;
+  shouldLockContest?(eventId): Promise<boolean>;
+  snapshotContestEntry?(eventId, eventParticipantIds): Promise<unknown>;
+  scoreContestEntry?(input): Promise<{ score, holes, points, rankedPph }>;
   derivePayoutVector?(ranked, entryCount): PayoutVector;
 
   // Optional post-score hook (must stay fast — no LLM)
@@ -73,9 +76,9 @@ Handlers inject all database and external API access so the package stays testab
 | `GET /events/:eventId/field` | `getCandidatePool` |
 | `POST /api/lineups/:eventId` | `validateRoster` |
 | `runSportEventPipeline` | sync hooks + live scores + optional `afterLiveScoreSync` |
-| `updateContestLineupsForEvent` | Loads per-pick totals, applies platform popularity when `ScoringRules.popularity.weight ≠ 0`, writes `Contest.pickPopularity` + lineup `baseScore` / `popularityBonus` / `score`; then `rankEntries` |
+| `updateContestLineupsForEvent` | Calls `scoreContestEntry` when the plugin provides it (golf FORM); otherwise sums pick totals and applies popularity. Writes `score` plus golf `holes` / `points` / `rankedPph`. Then `rankEntries` on `rankScore` when present |
 | `settleContest` | `rankEntries`, `derivePayoutVector` |
-| `batchActivateContests` / `batchSettleContests` | `shouldActivateContest`, `shouldSettleContest` via event status |
+| `batchActivateContests` / `batchLockContests` / `batchSettleContests` | `shouldActivateContest`, `shouldLockContest`, `shouldSettleContest` |
 
 ---
 

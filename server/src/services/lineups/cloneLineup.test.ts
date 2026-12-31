@@ -7,7 +7,7 @@ const {
   create,
   validateLineupContestScope,
   writeLineupPicks,
-  getContestEditBlock,
+  getContestCreateBlock,
 } = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findMany: vi.fn(),
@@ -15,7 +15,7 @@ const {
   create: vi.fn(),
   validateLineupContestScope: vi.fn(),
   writeLineupPicks: vi.fn(),
-  getContestEditBlock: vi.fn(),
+  getContestCreateBlock: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -33,7 +33,7 @@ vi.mock("./validateLineupPicks.js", () => ({
 }));
 
 vi.mock("../../utils/lineupEditable.js", () => ({
-  getContestEditBlock,
+  getContestCreateBlock,
   lineupEditBlockToHttp: (block: {
     code: string;
     contestId?: string;
@@ -54,7 +54,7 @@ describe("cloneLineup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     validateLineupContestScope.mockResolvedValue({ ok: true });
-    getContestEditBlock.mockResolvedValue(null);
+    getContestCreateBlock.mockResolvedValue(null);
     writeLineupPicks.mockResolvedValue(undefined);
   });
 
@@ -98,7 +98,7 @@ describe("cloneLineup", () => {
       prediction: null,
       picks: [{ eventParticipantId: "ep-1" }],
     });
-    getContestEditBlock.mockResolvedValue({
+    getContestCreateBlock.mockResolvedValue({
       code: "contest_not_editable",
       contestId: "contest-2",
       contestStatus: "ACTIVE",
@@ -175,7 +175,7 @@ describe("cloneLineup", () => {
       targetContestId: "contest-2",
     });
 
-    expect(getContestEditBlock).toHaveBeenCalledWith("contest-2");
+    expect(getContestCreateBlock).toHaveBeenCalledWith("contest-2");
     expect(create).toHaveBeenCalledWith({
       data: {
         userId: "user-1",

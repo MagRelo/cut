@@ -62,6 +62,8 @@ export interface ValidationResult {
 export interface LineupEntryInput {
   entryId: string;
   score: number | null;
+  /** Unrounded rank key when the displayed score is a rounded integer (golf FORM). */
+  rankScore?: number | null;
   prediction: unknown | null;
   createdAt: Date;
 }

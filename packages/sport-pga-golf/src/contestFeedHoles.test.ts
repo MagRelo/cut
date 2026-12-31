@@ -107,13 +107,13 @@ describe("contestFeedHoles", () => {
     ).toEqual(["3:2"]);
   });
 
-  it("reads board state and fingerprints leaderboard position + bonus", () => {
+  it("reads board state and fingerprints leaderboard position with bonus off", () => {
     expect(
       readScoreDataBoardState({ leaderboardPosition: "T2", bonus: 5 }),
-    ).toEqual({ leaderboardPosition: "T2", bonus: 5 });
+    ).toEqual({ leaderboardPosition: "T2", bonus: 0 });
     expect(readScoreDataBoardState({ leaderboardPosition: "T1" })).toEqual({
       leaderboardPosition: "T1",
-      bonus: 10,
+      bonus: 0,
     });
 
     const state = buildContestFeedHoleState([
@@ -131,7 +131,7 @@ describe("contestFeedHoles", () => {
       displayName: "Scheffler",
       completedKeys: ["4:1"],
       leaderboardPosition: "T2",
-      bonus: 5,
+      bonus: 0,
     });
   });
 });

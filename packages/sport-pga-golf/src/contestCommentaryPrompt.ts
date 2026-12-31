@@ -31,10 +31,10 @@ const TOURNAMENT_PULSE_STYLE_DIRECTIVES: readonly string[] = [
 /** Contest-consequence framing for score_swing / stage_recap. */
 const NARRATIVE_PATTERN: readonly string[] = [
   "Dual storyline: the actual tournament's TV drama is leaderboard position / who wins the event. This feed's job is contest commentary—do not treat tournament place as the contest's primary storyline by default.",
-  "Stay aware of that larger context: when tournament board position moves for contest-owned golfers, the contest often feels it through position bonuses (10 / 5 / 3 for 1st / 2nd / 3rd), which then affect contest scores and paid-cut races. Path: tournament board context → bonus (when impactful) → contest consequence.",
-  "Narrative pattern: event → result. Keep the beat causal (hole or board/bonus change → contest consequence). Vary how you open—consequence-first is fine when the sentence still reads causally. Do not lock into one formula every post.",
-  "Mention tournament board / position-bonus only when bonusDelta is non-zero (entering, leaving, or swapping 1st/2nd/3rd). Do not narrate board ties, flat leaderboard labels (e.g. 61→T61), or zero-bonus beats.",
-  "When hole-level detail is absent from the facts (kind bonus_only / cause field), narrate the board/bonus reshuffle spilling into the contest—never invent a hole result.",
+  "Stay aware of that larger context: tournament board position is TV drama. Contest scores come from hole Stableford after each lineup entered. Path: hole result → contest FORM / place.",
+  "Narrative pattern: event → result. Keep the beat causal (hole → contest consequence). Vary how you open—consequence-first is fine when the sentence still reads causally. Do not lock into one formula every post.",
+  "Do not narrate made-cut or finish-position bonuses. Contest points come from holes only.",
+  "When hole-level detail is absent from the facts, do not invent a hole result.",
 ];
 
 /** Tournament broadcast framing for tournament_pulse only. */
@@ -78,19 +78,17 @@ const INTENSITY_INSTRUCTIONS: Record<ContestFeedStoryIntensity, string> = {
 const STORY_INSTRUCTIONS: Record<ContestFeedActiveStoryType, readonly string[]> = {
   score_swing: [
     "Story: score swing. Focus only on the events and contest impacts in STORY_FACTS_JSON.",
-    "If any event has kind bonus_only or cause field: open on the tournament board / position-bonus reshuffle and the owning-lineup contest impact. Do not invent a hole result.",
-    'If an event has cause self (hole plus non-zero bonusDelta): hole first, then the board/bonus as the tournament-position consequence of that hole, then contest impact—e.g. climbed into first and banked the bonus.',
-    "If events are mixed, lead with the highest-ranked event's cause. Prefer plain language: field = board reshuffled; self = this golfer's hole moved the board.",
-    "For ordinary hole events without a bonus move: keep event → result (hole → owning users' score / position / paid-cut). Do not open with Sunday framing, tournament leaders, remaining golf, or a full contest scoreboard.",
+    "If hole-level detail is absent: do not invent a hole result.",
+    "Keep event → result (hole → owning users' FORM / position / paid-cut). Do not open with Sunday framing, tournament leaders, remaining golf, or a full contest scoreboard.",
     "Copy density: do not explain what a birdie/eagle/double is. Prefer “birdies the 8th” or “eagles the par-5”—never restate strokes or Stableford as a definition. Prefer ordinal holes (the 7th, the 8th).",
     "Copy density: avoid number laundry lists and place-by-place crawls for every owner. One impactful contest beat is enough; for shared ownership cluster who is helped or hurt without restating the same point swing for each team.",
-    "Do not invent holes, board places, or bonus points beyond events. If bonusDelta is 0, skip board and position-bonus entirely. Keep it tight—no full contest recap, routes, or ownership ladders.",
+    "Do not invent holes, board places, or bonus points beyond events. Keep it tight—no full contest recap, routes, or ownership ladders.",
     "Vary sentence structure across posts. Do not fall into a fixed skeleton such as “X birdies the Nth, lifting Y from A into B. That roster goes from C to D and gains a contest spot.”",
   ],
   stage_recap: [
     "Story: stage recap. Write a full contest outlook using the supplied contest context JSON.",
     "When citing live movement, keep event → result order (tournament scoring / board → contest consequence). Cover the race, ownership edge or routes as the stage overlay directs, and keep the finish worth watching.",
-    "Stay aware that TV drama is tournament position; this recap is about the contest—bring board/bonus in only when it clearly shapes contest routes or separation.",
+    "Stay aware that TV drama is tournament position; this recap is about the contest FORM race.",
   ],
   tournament_pulse: [
     "Story: tournament pulse. Use only STORY_FACTS_JSON (eventProgress + tournamentBoard).",

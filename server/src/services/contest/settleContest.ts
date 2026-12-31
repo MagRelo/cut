@@ -93,6 +93,7 @@ type ContestLineupForSettlement = {
   id: string;
   entryId: string | null;
   score: number | null;
+  rankedPph?: number | null;
   createdAt: Date;
   user: {
     name: string | null;
@@ -581,6 +582,7 @@ function calculatePayouts(
     validLineups.map((lineup) => ({
       entryId: resolveSettlementEntryId(lineup),
       score: lineup.score,
+      rankScore: lineup.rankedPph ?? lineup.score,
       prediction: lineup.lineup.prediction,
       createdAt: lineup.createdAt,
     })),

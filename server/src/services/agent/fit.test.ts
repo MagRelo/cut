@@ -16,6 +16,7 @@ function row(overrides: Partial<ScoutInput> = {}): ScoutInput {
     predictionRange: { min: 1, max: 250 },
     fieldCount: 12,
     alreadyEntered: false,
+    entryCount: 0,
     event: {
       id: "event-1",
       name: "The Cut",
@@ -61,7 +62,7 @@ describe("classifyScout", () => {
     const result = classify(
       [
         row({ contestId: "settled", status: "SETTLED", alreadyEntered: true }),
-        row({ contestId: "live", event: { ...row().event, status: "LIVE" } }),
+        row({ contestId: "locked", status: "LOCKED" }),
         row({ contestId: "ended", endTime: "2026-11-17T00:00:00.000Z" }),
         row({
           contestId: "event-ended",
@@ -75,8 +76,19 @@ describe("classifyScout", () => {
   });
 
   it("blocks an open entry the account already joined", () => {
-    const result = classify([row({ alreadyEntered: true })], 12);
+    const result = classify([row({ alreadyEntered: true, entryCount: 5 })], 12);
     expect(result.blocked[0]?.reason).toBe("already-entered");
+  });
+
+  it("keeps a live contest under the lineup cap", () => {
+    const result = classify(
+      [row({ status: "ACTIVE", alreadyEntered: true, entryCount: 1, event: { ...row().event, status: "LIVE" } })],
+      12,
+    );
+    expect(result.contests).toHaveLength(1);
+    expect(result.contests[0]?.alreadyEntered).toBe(true);
+    expect(result.contests[0]?.entryCount).toBe(1);
+    expect(result.blocked).toEqual([]);
   });
 
   it("blocks an open contest with an empty field", () => {

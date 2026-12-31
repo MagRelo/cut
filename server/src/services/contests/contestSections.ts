@@ -132,14 +132,14 @@ export async function loadContestIdentity(
       contestLineups: viewer?.userId
         ? {
             where: { userId: viewer.userId },
-            take: 1,
             select: { lineupId: true, entryId: true, position: true, score: true },
           }
         : false,
     },
   });
   if (!row) return null;
-  const mine = Array.isArray(row.contestLineups) ? row.contestLineups[0] : undefined;
+  const mineEntries = Array.isArray(row.contestLineups) ? row.contestLineups : [];
+  const mine = mineEntries[0];
   const event = directoryEventFromRecord(row.event);
   return {
     id: row.id,
@@ -174,6 +174,12 @@ export async function loadContestIdentity(
           total: mine.score,
         }
       : null,
+    myEntries: mineEntries.map((entry) => ({
+      lineupId: entry.lineupId,
+      entryId: entry.entryId,
+      position: entry.position,
+      total: entry.score,
+    })),
   };
 }
 

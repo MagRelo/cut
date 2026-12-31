@@ -1,8 +1,8 @@
 /**
  * Activate a contest: OPEN → ACTIVE.
  *
- * Closes primary participant registration; secondary predictions may continue.
- * An on-chain contest with no entries is cancelled once the event has started.
+ * Leave closes. Join stays open. Secondary predictions may continue.
+ * An on-chain contest with no entries stays OPEN until lock.
  */
 
 import { prisma } from "../../lib/prisma.js";
@@ -10,10 +10,7 @@ import { requireSportModule } from "../../sports/registry.js";
 import { getContestContract, verifyOperator, readContestState } from "../shared/contractClient.js";
 import { ContestState, type OperationResult } from "../shared/types.js";
 import { hasOnchainEscrow } from "../../utils/hasOnchainEscrow.js";
-import { cancelContest } from "./cancelContest.js";
 import { confirmContestWrite } from "./confirmContestWrite.js";
-
-export const NO_ENTRIES_CANCEL_REASON = "No entries when the event started";
 
 export async function activateContest(contestId: string): Promise<OperationResult> {
   try {
@@ -43,20 +40,11 @@ export async function activateContest(contestId: string): Promise<OperationResul
 
     const sportModule = requireSportModule(contest.event.sportId);
     const eventStatus = await sportModule.getEventStatus(contest.eventId);
-    const eventLive = sportModule.shouldActivateContest(eventStatus);
-    const eventComplete = sportModule.shouldSettleContest(eventStatus);
+    const eventStarted =
+      sportModule.shouldActivateContest(eventStatus) ||
+      sportModule.shouldSettleContest(eventStatus);
 
-    // A paid contest with nobody in it cannot activate. Cancel it once the
-    // event has started, including when the first pass already sees it complete.
-    if (
-      hasOnchainEscrow(contest) &&
-      contest.contestLineups.length === 0 &&
-      (eventLive || eventComplete)
-    ) {
-      return cancelContest(contestId, NO_ENTRIES_CANCEL_REASON);
-    }
-
-    if (!eventLive) {
+    if (!eventStarted) {
       return {
         success: false,
         contestId,
@@ -64,8 +52,16 @@ export async function activateContest(contestId: string): Promise<OperationResul
       };
     }
 
-    // $0 contests have no contract. Close registration when the event is live
-    // even if nobody has entered, so the contest cannot be joined mid-event.
+    // Paid contests with no entries stay OPEN so people can still join after first tee.
+    if (hasOnchainEscrow(contest) && contest.contestLineups.length === 0) {
+      return {
+        success: false,
+        contestId,
+        error: "Contest has no entries yet",
+      };
+    }
+
+    // $0 contests have no contract. Activate at live even with zero entries so leave closes.
     if (!hasOnchainEscrow(contest)) {
       await prisma.contest.update({
         where: { id: contestId },

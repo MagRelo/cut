@@ -2,6 +2,7 @@ import { isDelegatePublicKey } from "@playthecut/agent";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
 import { generateContestEntryId } from "../../utils/contestEntryId.js";
 import { hasOnchainEscrow } from "../../utils/hasOnchainEscrow.js";
+import { CONTEST_LINEUP_CAP } from "../contest/recordContestEntry.js";
 import {
   canAddPrimaryPosition,
   canRemovePrimaryPosition,
@@ -91,6 +92,12 @@ export type BotActionDeps = {
     prediction?: unknown;
   }) => Promise<{ ok: true; lineup: BotLineup } | { ok: false; error: string }>;
   findContestEntry: (contestId: string, lineupId: string) => Promise<{ id: string } | null>;
+  countUserContestEntries?: (contestId: string, userId: string) => Promise<number>;
+  checkJoinEligibility?: (input: {
+    contestId: string;
+    lineupId: string;
+    userId: string;
+  }) => Promise<{ ok: true } | { ok: false; status: number; error: string }>;
   insertContestEntry: (input: {
     contestId: string;
     lineupId: string;
@@ -178,6 +185,26 @@ async function joinAction(
 
   const existing = await deps.findContestEntry(contest.id, lineup.lineup.id);
   if (existing) return { ok: true, lineupId: lineup.lineup.id };
+
+  if (deps.checkJoinEligibility) {
+    const eligibility = await deps.checkJoinEligibility({
+      contestId: contest.id,
+      lineupId: lineup.lineup.id,
+      userId,
+    });
+    if (!eligibility.ok) {
+      return { ok: false, status: eligibility.status, error: eligibility.error };
+    }
+  } else {
+    const enteredCount = await deps.countUserContestEntries?.(contest.id, userId);
+    if (enteredCount != null && enteredCount >= CONTEST_LINEUP_CAP) {
+      return {
+        ok: false,
+        status: 400,
+        error: `You can enter at most ${CONTEST_LINEUP_CAP} lineups in this contest`,
+      };
+    }
+  }
 
   const onchain = hasOnchainEscrow(contest);
   if (onchain && (!contest.paymentToken || contest.depositWei <= 0n)) {

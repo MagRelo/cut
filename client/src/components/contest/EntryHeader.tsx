@@ -17,7 +17,7 @@ interface EntryHeaderProps {
   lineupName?: string;
   predictionValue?: number | null;
   totalPoints: number;
-  /** When set and > 0, show score decomposition under PTS. */
+  /** When set and > 0, show score decomposition under FORM. */
   popularityBonus?: number | null;
   baseScore?: number | null;
   showArrow?: boolean;
@@ -81,7 +81,7 @@ export const EntryHeader: React.FC<EntryHeaderProps> = ({
           <div className="text-right">
             <div className="text-2xl font-bold text-gray-900 leading-none">{totalPoints}</div>
             <div className="text-[10px] uppercase text-gray-500 font-semibold tracking-wide leading-none mt-0.5">
-              PTS
+              FORM
             </div>
             {showDecomp ? (
               <div className="mt-1 text-[10px] font-medium tabular-nums text-gray-500">

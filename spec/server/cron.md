@@ -24,7 +24,8 @@ flowchart TD
   P --> C[getActiveEvents]
   C --> D[For each event: runSportEventPipeline]
   D --> F[batchActivateContests]
-  F --> G[batchSettleContests]
+  F --> L[batchLockContests]
+  L --> G[batchSettleContests]
   G --> H[batchSyncReferralGraph]
   H --> I[flushPendingContestAnnouncementEmails]
   I --> K[Done]
@@ -80,13 +81,14 @@ Pi cron should keep `PRISMA_SOCKET_TIMEOUT` at least `60` (home → managed Post
 | Batch                   | Typical transition                              |
 | ----------------------- | ----------------------------------------------- |
 | `batchActivateContests` | `OPEN` → `ACTIVE` when sport says event is live |
+| `batchLockContests`     | `OPEN`/`ACTIVE` → `LOCKED` when the sport says entry is closed; empty contests cancel |
 | `batchSettleContests`   | → `SETTLED` when event complete + operator settle |
 
-Off-chain ($0) contests activate with zero entries, so registration closes when the event is live. When that event is complete, settlement writes an empty result. An on-chain contest with no entries is cancelled when the event is live. The same pass cancels one that is still `OPEN` after the event is already complete. Contest lists omit `CANCELLED`. On-chain activation and settlement of a contest that has entries still require at least one entry.
+Off-chain ($0) contests activate with zero entries at live so leave closes; they stay joinable until lock. A paid contest with no entries stays `OPEN` at first tee and cancels at lock. Contest lists omit `CANCELLED`.
 
 Terminal on-chain states are `SETTLED` / `CANCELLED`. Permissionless `cancelExpired` applies after expiry + grace if unsettled.
 
-Uses `SportModule.shouldActivateContest` / `shouldSettleContest` via event status.
+Uses `SportModule.shouldActivateContest` / `shouldLockContest` / `shouldSettleContest`.
 
 ### 3. Referral graph
 

@@ -177,6 +177,10 @@ const contestLobbySelect = {
       score: true,
       baseScore: true,
       popularityBonus: true,
+      holes: true,
+      points: true,
+      rankedPph: true,
+      entrySnapshot: true,
       status: true,
       entryId: true,
       createdAt: true,
@@ -205,7 +209,10 @@ const contestLobbySelect = {
 
 type ContestLobbyRow = Prisma.ContestGetPayload<{ select: typeof contestLobbySelect }>;
 
-function formatLobbyPicks(lineup: ContestLobbyRow["contestLineups"][number]["lineup"]) {
+function formatLobbyPicks(
+  lineup: ContestLobbyRow["contestLineups"][number]["lineup"],
+  entryScore: number | null,
+) {
   const picks = lineup.picks.map((pick) => ({
     id: pick.id,
     slotIndex: pick.slotIndex,
@@ -221,8 +228,6 @@ function formatLobbyPicks(lineup: ContestLobbyRow["contestLineups"][number]["lin
     scoreData: pick.eventParticipant.scoreData,
     total: pick.eventParticipant.total,
   }));
-  const score = picks.reduce((sum, pick) => sum + (pick.total ?? 0), 0);
-
   return {
     id: lineup.id,
     eventId: lineup.eventId,
@@ -230,7 +235,7 @@ function formatLobbyPicks(lineup: ContestLobbyRow["contestLineups"][number]["lin
     name: lineup.name,
     prediction: lineup.prediction,
     candidates: picks,
-    score,
+    score: entryScore,
     createdAt: lineup.createdAt,
     updatedAt: lineup.updatedAt,
   };
@@ -247,6 +252,10 @@ function formatLobbyRow(row: ContestLobbyRow, viewerUserId?: string | null): Con
     score: entry.score,
     baseScore: entry.baseScore,
     popularityBonus: entry.popularityBonus,
+    holes: entry.holes,
+    points: entry.points,
+    rankedPph: entry.rankedPph,
+    entrySnapshot: entry.entrySnapshot,
     status: entry.status,
     entryId: entry.entryId,
     createdAt: entry.createdAt,
@@ -266,7 +275,7 @@ function formatLobbyRow(row: ContestLobbyRow, viewerUserId?: string | null): Con
             ? { prediction: entry.lineup.prediction }
             : {}),
         }
-      : formatLobbyPicks(entry.lineup),
+      : formatLobbyPicks(entry.lineup, entry.score),
   }));
 
   const results = row.results as {

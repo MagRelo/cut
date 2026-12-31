@@ -2,7 +2,7 @@ import { prisma } from "../../lib/prisma.js";
 import { formatLineupResponse, lineupDetailInclude } from "./formatLineup.js";
 import { writeLineupPicks } from "./validateLineupPicks.js";
 import { validateLineupContestScope } from "./validateLineupContestScope.js";
-import { getContestEditBlock, lineupEditBlockToHttp } from "../../utils/lineupEditable.js";
+import { getContestCreateBlock, lineupEditBlockToHttp } from "../../utils/lineupEditable.js";
 import { nextLineupName } from "./nextLineupName.js";
 
 export type CloneLineupInput = {
@@ -28,9 +28,9 @@ export async function cloneLineup(input: CloneLineupInput) {
     return { error: "not_found" as const };
   }
 
-  // Gate on the *target* contest (OPEN), not whether the source lineup is still editable
-  // in an older contest it was entered into.
-  const contestBlock = await getContestEditBlock(input.targetContestId);
+  // Gate on the *target* contest join window (OPEN or ACTIVE), not whether the source lineup is
+  // still editable in an older contest it was entered into.
+  const contestBlock = await getContestCreateBlock(input.targetContestId);
   if (contestBlock) {
     const http = lineupEditBlockToHttp(contestBlock);
     return {

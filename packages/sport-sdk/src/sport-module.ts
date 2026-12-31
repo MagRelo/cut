@@ -34,6 +34,22 @@ export interface SportModule {
 
   shouldActivateContest(eventStatus: EventStatus | string): boolean;
   shouldSettleContest(eventStatus: EventStatus | string): boolean;
+  /** True when a legal roster can no longer be built. Default sports lock at settle. */
+  shouldLockContest?(eventId: string): Promise<boolean>;
+  snapshotContestEntry?(
+    eventId: string,
+    eventParticipantIds: string[],
+  ): Promise<unknown>;
+  scoreContestEntry?(input: {
+    eventId: string;
+    eventParticipantIds: string[];
+    entrySnapshot: unknown;
+  }): Promise<{
+    score: number;
+    holes: number;
+    points: number;
+    rankedPph: number;
+  }>;
   derivePayoutVector?(
     ranked: RankedEntry[],
     entryCount: number,

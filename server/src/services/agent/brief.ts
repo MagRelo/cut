@@ -212,11 +212,22 @@ export async function getScoutBrief(actor: AgentActor, balanceUsdc?: number | nu
     await listContestCards({
       userId: actor.userId,
       chainId: actor.chainId,
-      status: "OPEN",
     })
   ).filter((card) => Date.parse(card.endTime) > now.getTime());
   const eventIds = [...new Set(cards.map((card) => card.eventId))];
   const sportIds = [...new Set(cards.map((card) => card.event.sportId))];
+  const contestIds = cards.map((card) => card.id);
+  const entryCounts =
+    contestIds.length === 0
+      ? []
+      : await prisma.contestLineup.groupBy({
+          by: ["contestId"],
+          where: { userId: actor.userId, contestId: { in: contestIds } },
+          _count: { _all: true },
+        });
+  const entryCountByContest = new Map(
+    entryCounts.map((row) => [row.contestId, row._count._all]),
+  );
   const [fieldCounts, sports] = await Promise.all([
     eventIds.length === 0
       ? Promise.resolve([])
@@ -250,6 +261,7 @@ export async function getScoutBrief(actor: AgentActor, balanceUsdc?: number | nu
       predictionRange: predictionRange(sport?.predictionRules),
       fieldCount: fieldByEvent.get(card.eventId) ?? 0,
       alreadyEntered: card.entered,
+      entryCount: entryCountByContest.get(card.id) ?? 0,
       event: eventOf(card.event),
     };
   });
@@ -298,6 +310,20 @@ export async function getPicksBrief(actor: AgentActor, contestId: string) {
   ]);
   const lineup = lineups.find((row) => row.contestLineups.length > 0) ?? lineups[0] ?? null;
   const entry = lineup?.contestLineups[0] ?? null;
+  const mappedLineups = lineups.map((row) => ({
+    lineupId: row.id,
+    candidates: [...row.picks]
+      .sort((a, b) => (a.slotIndex ?? 999) - (b.slotIndex ?? 999))
+      .map((pick) => pick.eventParticipantId),
+    prediction: row.prediction ?? null,
+  }));
+  const mappedEntries = lineups.flatMap((row) =>
+    row.contestLineups.map((contestLineup) => ({
+      lineupId: contestLineup.lineupId,
+      position: contestLineup.position,
+      total: contestLineup.score,
+    })),
+  );
   return {
     contest: {
       contestId: contest.id,
@@ -324,6 +350,8 @@ export async function getPicksBrief(actor: AgentActor, contestId: string) {
     entry: entry
       ? { lineupId: entry.lineupId, position: entry.position, total: entry.score }
       : null,
+    lineups: mappedLineups,
+    entries: mappedEntries,
     candidates: candidates ?? [],
   };
 }

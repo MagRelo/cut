@@ -29,6 +29,18 @@ export type PgaGolfHandlers = {
   handleWithdrawals?(eventId: string): Promise<void>;
   /** Optional; after live scores + lineup totals. Must stay fast (no LLM). */
   afterLiveScoreSync?(eventId: string): Promise<void>;
+  shouldLockContest(eventId: string): Promise<boolean>;
+  snapshotContestEntry(eventId: string, eventParticipantIds: string[]): Promise<unknown>;
+  scoreContestEntry(input: {
+    eventId: string;
+    eventParticipantIds: string[];
+    entrySnapshot: unknown;
+  }): Promise<{
+    score: number;
+    holes: number;
+    points: number;
+    rankedPph: number;
+  }>;
 };
 
 export function createPgaGolfModule(handlers: PgaGolfHandlers): SportModule {
@@ -76,6 +88,10 @@ export function createPgaGolfModule(handlers: PgaGolfHandlers): SportModule {
     shouldSettleContest(eventStatus) {
       return eventStatus === "COMPLETE";
     },
+
+    shouldLockContest: handlers.shouldLockContest,
+    snapshotContestEntry: handlers.snapshotContestEntry,
+    scoreContestEntry: handlers.scoreContestEntry,
 
     derivePayoutVector(_ranked, entryCount) {
       return defaultPayoutVector(entryCount);

@@ -102,9 +102,8 @@ describe("buildPgaContestCommentaryPrompt", () => {
     });
     expect(swingPrompt).toContain("Story: score swing");
     expect(swingPrompt).toContain("event → result");
-    expect(swingPrompt).toContain("position-bonus");
-    expect(swingPrompt).toContain("bonus_only");
-    expect(swingPrompt).toContain("cause field");
+    expect(swingPrompt).toContain("hole Stableford");
+    expect(swingPrompt).toContain("FORM");
     expect(swingPrompt).toContain("Dual storyline");
     expect(swingPrompt).toContain("ordinal holes");
     expect(swingPrompt).toContain("do not explain what a birdie/eagle/double is");

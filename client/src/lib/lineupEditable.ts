@@ -2,6 +2,9 @@ import {
   canAddPrimaryPosition,
   type ContestStatus,
 } from "../types/contest";
+import type { EventStatus } from "../types/event";
+
+export const CONTEST_LINEUP_CAP = 5;
 
 /** ContestController `state()` enum → DB status (mirrors server `contractStateToStatus`). */
 const ON_CHAIN_TO_STATUS: Record<number, ContestStatus> = {
@@ -30,11 +33,21 @@ export function effectiveContestStatus(
 }
 
 /**
- * Contest-scoped lineup create/edit tracks the join window (`addPrimaryPosition` / OPEN).
+ * Unentered contest drafts follow the join window (`OPEN` or `ACTIVE`).
  */
 export function canEditLineupForContest(
   contestStatus: ContestStatus,
   contestStateOnChain?: number,
 ): boolean {
   return canAddPrimaryPosition(effectiveContestStatus(contestStatus, contestStateOnChain));
+}
+
+/** Entered contest lineups stay editable only while the contest is OPEN and the event has not started. */
+export function canEditEnteredLineupForContest(
+  contestStatus: ContestStatus,
+  contestStateOnChain?: number,
+  eventStatus?: EventStatus,
+): boolean {
+  if (eventStatus === "LIVE" || eventStatus === "COMPLETE") return false;
+  return effectiveContestStatus(contestStatus, contestStateOnChain) === "OPEN";
 }

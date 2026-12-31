@@ -148,7 +148,7 @@ A lineup needs at least one pick (`minPicks` is 1). It may use fewer picks than 
 
 ### Contest lifecycle
 
-Contest status is `OPEN`, `ACTIVE`, `LOCKED`, `SETTLED`, `CANCELLED`, or `CLOSED`. `join` is accepted only while the contest is `OPEN`. `leave` is accepted while it is `OPEN` or `CANCELLED`.
+Contest status is `OPEN`, `ACTIVE`, `LOCKED`, `SETTLED`, `CANCELLED`, or `CLOSED`. `join` is accepted while the contest is `OPEN` or `ACTIVE`. `leave` is accepted while it is `OPEN` or `CANCELLED`.
 
 ### Links to share
 
@@ -208,8 +208,8 @@ This step stops before `join`. The field is not on this response. `field(eventId
 
 | Item | Details |
 | --- | --- |
-| `contests` | Still a choice: status `OPEN`, event `SCHEDULED`, end time still ahead, field published, not already entered, funded or free. Each row has `event` (`id`, `name`, `start`, `end`, `status`), `primaryDeposit`, `rosterSize`, `predictionRange`, `fieldCount`, `alreadyEntered: false`, and `fit`. |
-| `blocked` | The other open contests still ahead. `reason` is `already-entered`, then `field-empty`, then `balance`. One reason. Includes `primaryDeposit`. A contest that is not open, whose event has started, or whose end time has passed is omitted. |
+| `contests` | Still a choice: status `OPEN` or `ACTIVE`, under the 5-lineup cap, end time still ahead, field published, funded or free. Each row has `event` (`id`, `name`, `start`, `end`, `status`), `primaryDeposit`, `rosterSize`, `predictionRange`, `fieldCount`, `alreadyEntered`, `entryCount`, and `fit`. |
+| `blocked` | The other joinable contests still ahead. `reason` is `already-entered`, then `field-empty`, then `balance`. One reason. Includes `primaryDeposit`. A contest that is not `OPEN` or `ACTIVE`, or whose end time has passed, is omitted. |
 | `balanceUsdc` | Same read as account. `null` does not block a paid contest and does not mark it `affordable`. A `0` or `null` deposit is `affordable`. |
 
 ### Picks advisor
@@ -260,7 +260,7 @@ Other sports return the same candidate shape. Their `sortKeys` and `metadata` ar
 
 #### Calls
 
-`agent.picks(contestId)` → `GET /api/agent/contests/:contestId/picks`. One visible contest, `rosterSize`, `predictionRange`, the field, the saved `lineup` (`lineupId`, ordered `candidates`, `prediction`) or `null`, and the `entry` (`lineupId`, `position`, `total`) or `null`. A contest this account cannot see is `404`.
+`agent.picks(contestId)` → `GET /api/agent/contests/:contestId/picks`. One visible contest, `rosterSize`, `predictionRange`, the field, every saved `lineups` row, every `entries` row, plus `lineup` / `entry` for the first entered or saved lineup. A contest this account cannot see is `404`.
 
 ```ts
 const { contestId, picks, prediction } = selection;
@@ -833,7 +833,7 @@ After a timeout or `502` from a state-changing action, check whether the action 
 | `401` | The signature is missing, expired, or does not cover this request. A nonce was reused. A public key that is not a P-256 SPKI key is `"Invalid public key"`. | Sign the absolute URL with `cutRequestPayload` and `signPayload`. Use a new nonce matching `^[A-Za-z0-9._~-]{8,128}$`. `created` and `expires` must span at most one hour. |
 | `403` | The signer is acting for another account without an active delegate, the account is not a league admin, or an `AGENT` tried to create a public contest. | Grant that public key on the account. |
 | `404` | Contest, event, league, or user was not found. | Check `contestId`, `eventId`, and league id. A league contest or league the account is not in is `404`. |
-| `409` | Join on a contest that is not `OPEN`, or leave on a contest that is not `OPEN` or `CANCELLED`. A paid contest address was already registered. Joining a league this account is already in. | Stop retrying the join. Leave a contest only while it is open or cancelled. |
+| `409` | Join on a contest that is not `OPEN` or `ACTIVE`, or leave on a contest that is not `OPEN` or `CANCELLED`. A paid contest address was already registered. Joining a league this account is already in. | Stop retrying the join. Leave a contest only while it is open or cancelled. |
 | `502` | The user operation failed or the response shape was unexpected. | Read `error`. Check the lobby, this account's entries, or the chain before sending `join`, `leave`, or `createContest` again. |
 
 ## Technical details

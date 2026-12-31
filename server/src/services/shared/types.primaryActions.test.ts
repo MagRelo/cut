@@ -5,9 +5,9 @@ import {
 } from "./types.js";
 
 describe("primary action helpers", () => {
-  it("canAddPrimaryPosition matches addPrimaryPosition (OPEN only)", () => {
+  it("canAddPrimaryPosition matches addPrimaryPosition (OPEN or ACTIVE)", () => {
     expect(canAddPrimaryPosition("OPEN")).toBe(true);
-    expect(canAddPrimaryPosition("ACTIVE")).toBe(false);
+    expect(canAddPrimaryPosition("ACTIVE")).toBe(true);
     expect(canAddPrimaryPosition("CANCELLED")).toBe(false);
   });
 

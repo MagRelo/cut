@@ -11,7 +11,7 @@ import {
 } from "./formatLineup.js";
 import { validateLineupPicks, writeLineupPicks } from "./validateLineupPicks.js";
 import { validateLineupContestScope } from "./validateLineupContestScope.js";
-import { getContestEditBlock, getEventEditBlock, lineupEditBlockToHttp } from "../../utils/lineupEditable.js";
+import { getContestCreateBlock, getEventEditBlock, lineupEditBlockToHttp } from "../../utils/lineupEditable.js";
 import { nextLineupName } from "./nextLineupName.js";
 
 export type CreateLineupInput = {
@@ -33,9 +33,9 @@ export async function createLineupForEvent(input: CreateLineupInput) {
     return { error: "not_found" as const };
   }
 
-  // Contest-scoped create: gate on contest OPEN (on-chain preferred). Event-only create: event gate.
+  // Contest-scoped create: gate on join window (OPEN or ACTIVE). Event-only create: event gate.
   if (input.contestId) {
-    const contestBlock = await getContestEditBlock(input.contestId);
+    const contestBlock = await getContestCreateBlock(input.contestId);
     if (contestBlock) {
       const http = lineupEditBlockToHttp(contestBlock);
       return {

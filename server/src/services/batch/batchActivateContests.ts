@@ -1,7 +1,7 @@
 /**
  * Batch activate contests (for cron jobs)
  *
- * Finds OPEN contests whose event is live, and empty on-chain contests whose event is already complete.
+ * Finds OPEN contests whose event is live. Empty paid contests stay OPEN until lock.
  */
 
 import { prisma } from "../../lib/prisma.js";
@@ -39,11 +39,9 @@ export async function batchActivateContests(): Promise<BatchOperationResult> {
       const sportModule = requireSportModule(contest.event.sportId);
       const eventStatus = await sportModule.getEventStatus(contest.eventId);
       const eventLive = sportModule.shouldActivateContest(eventStatus);
-      const emptyOnchain =
+      const emptyPaid =
         hasOnchainEscrow(contest) && contest._count.contestLineups === 0;
-      // Live events activate. A completed event still cancels an empty paid
-      // contest that never left OPEN.
-      if (eventLive || (emptyOnchain && sportModule.shouldSettleContest(eventStatus))) {
+      if (eventLive && !emptyPaid) {
         contests.push(contest);
       }
     }

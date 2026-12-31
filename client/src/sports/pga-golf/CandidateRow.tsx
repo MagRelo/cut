@@ -5,6 +5,19 @@ import { useOptionalEventScope } from "../../contexts/EventScopeContext";
 import { CandidateSelectedOverlay } from "../../components/platform/CandidateSelectedOverlay";
 import { CandidateSelectionCard } from "./CandidateSelectionCard";
 import { GolfParticipantRow } from "./ParticipantRow";
+import { golfHolesRemaining, GOLF_PICK_FLOOR_HOLES } from "@cut/sport-pga-golf";
+import { parseGolfCandidateMetadata, parseGolfEventMetadata } from "./utils";
+
+function golfPickUnavailable(
+  candidate: CandidateRowProps["candidate"],
+  status: EventStatus | undefined,
+  eventMetadata: unknown,
+): boolean {
+  if (status !== "LIVE") return false;
+  const meta = parseGolfCandidateMetadata(candidate);
+  const period = parseGolfEventMetadata(eventMetadata).currentPeriod ?? 1;
+  return golfHolesRemaining(meta.scoreData, period) < GOLF_PICK_FLOOR_HOLES;
+}
 
 function pickerLiveStatus(status: EventStatus): EventStatus {
   return status === "COMPLETE" ? "COMPLETE" : "LIVE";
@@ -46,6 +59,8 @@ export const GolfCandidateRow: React.FC<CandidateRowProps> = (props) => {
   const scope = useOptionalEventScope();
   const resolvedStatus = status ?? scope?.status ?? "SCHEDULED";
   const resolvedMetadata = eventMetadata ?? scope?.metadata;
+  const unavailable = golfPickUnavailable(candidate, resolvedStatus, resolvedMetadata);
+  const rowDisabled = disabled || unavailable;
 
   if (resolvedStatus === "LIVE" || resolvedStatus === "COMPLETE") {
     return (
@@ -53,6 +68,7 @@ export const GolfCandidateRow: React.FC<CandidateRowProps> = (props) => {
         {...props}
         status={resolvedStatus}
         eventMetadata={resolvedMetadata}
+        disabled={rowDisabled}
       />
     );
   }

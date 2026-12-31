@@ -339,6 +339,10 @@ model ContestLineup {
   baseScore       Int?
   popularityBonus Int?
   position        Int?
+  entrySnapshot   Json?
+  holes           Int?
+  points          Int?
+  rankedPph       Float?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

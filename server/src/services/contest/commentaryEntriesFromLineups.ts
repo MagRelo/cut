@@ -12,6 +12,7 @@ export type CommentaryLineupSource = {
     prediction: unknown;
     picks: Array<{ eventParticipantId: string }>;
   };
+  entrySnapshot?: unknown;
 };
 
 export type CommentaryEntryIdentity = {
@@ -20,6 +21,7 @@ export type CommentaryEntryIdentity = {
   prediction: unknown;
   createdAt: Date;
   eventParticipantIds: string[];
+  entrySnapshot?: unknown;
 };
 
 /**
@@ -49,5 +51,6 @@ export function commentaryEntriesFromLineups(
     eventParticipantIds: lineup.lineup.picks.map(
       (pick) => pick.eventParticipantId,
     ),
+    entrySnapshot: lineup.entrySnapshot ?? null,
   }));
 }

@@ -65,7 +65,7 @@ export function deriveContestLobbyViewModel(
   const { contestStateOnChain, hasWallet = true, isContestDataPending = false } = input;
   const surfaces = readContestSurfaces(contest.status, contestStateOnChain);
   const phase = surfaces.lobbyPhase;
-  const primaryActionsLocked = surfaces.timelineEnabled;
+  const liveBoard = surfaces.timelineEnabled;
   const isSettled = phase === "settled";
 
   const canPredictOnChain = contestStateOnChain === ContestState.ACTIVE;
@@ -127,8 +127,8 @@ export function deriveContestLobbyViewModel(
       layoutKey: `${contest.id}-${phase}-feed${showFeedTab ? 1 : 0}`,
     },
     primary: {
-      mode: primaryActionsLocked ? "liveTimeline" : "enterContest",
-      entryListOpensModal: primaryActionsLocked,
+      mode: liveBoard ? "liveTimeline" : "enterContest",
+      entryListOpensModal: liveBoard,
       periodDisplay: input.periodDisplay ?? null,
     },
     predictions: {

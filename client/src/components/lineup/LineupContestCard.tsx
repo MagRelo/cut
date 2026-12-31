@@ -53,6 +53,8 @@ interface LineupContestCardProps {
   lineup: ContestLineup;
   contestId: string;
   isEditable?: boolean;
+  /** Whether this lineup is entered in the contest (free entries have no on-chain entryId). */
+  isEntered?: boolean;
   sportId: string;
   eventId: string;
   eventStatus: EventStatus;
@@ -116,6 +118,7 @@ export const LineupContestCard: React.FC<LineupContestCardProps> = ({
   lineup,
   contestId,
   isEditable = false,
+  isEntered,
   sportId,
   eventId,
   eventStatus,
@@ -278,6 +281,7 @@ export const LineupContestCard: React.FC<LineupContestCardProps> = ({
   const totalPoints = lineupDisplayScore(lineup);
   const popularityBonus = lineupPopularityBonus(lineup);
   const showPickPopularity = contestStatus != null && contestStatus !== "OPEN";
+  const entered = isEntered ?? Boolean(lineup.entryId || lineup.position > 0);
 
   const userSettings = lineup.user?.settings;
   const maybeUserColor =
@@ -311,20 +315,22 @@ export const LineupContestCard: React.FC<LineupContestCardProps> = ({
               {lineupName || `Lineup ${lineup.id.slice(-6)}`}
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 text-right">
-            <div>
-              <div className="text-xl font-bold leading-none text-gray-900">{totalPoints}</div>
-              <div className="mt-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-gray-500">
-                PTS
-              </div>
-              {popularityBonus > 0 && lineup.baseScore != null ? (
-                <div className="mt-1 text-[10px] font-medium tabular-nums text-gray-500">
-                  {lineup.baseScore}
-                  <span className="text-emerald-700"> +{popularityBonus}</span>
+          {entered ? (
+            <div className="flex shrink-0 items-center gap-2 text-right">
+              <div>
+                <div className="text-xl font-bold leading-none text-gray-900">{totalPoints}</div>
+                <div className="mt-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-gray-500">
+                  FORM
                 </div>
-              ) : null}
+                {popularityBonus > 0 && lineup.baseScore != null ? (
+                  <div className="mt-1 text-[10px] font-medium tabular-nums text-gray-500">
+                    {lineup.baseScore}
+                    <span className="text-emerald-700"> +{popularityBonus}</span>
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </div>
 
@@ -475,6 +481,7 @@ export const LineupContestCard: React.FC<LineupContestCardProps> = ({
         sportId={sportId}
         status={status}
         eventMetadata={eventMetadata}
+        scoringStartedAt={entered ? lineup.createdAt : null}
       />
     </div>
   );

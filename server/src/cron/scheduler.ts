@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { getActiveEvents } from "../services/events/getActiveEvents.js";
 import { runSportEventPipeline } from "../services/cron/runSportEventPipeline.js";
 import { batchActivateContests } from "../services/batch/batchActivateContests.js";
+import { batchLockContests } from "../services/batch/batchLockContests.js";
 import { batchSettleContests } from "../services/batch/batchSettleContests.js";
 import { batchSyncReferralGraph } from "../services/batch/batchSyncReferralGraph.js";
 import { refreshContestOverviews } from "../sports/pga-golf/commentary/refreshContestOverviews.js";
@@ -123,6 +124,7 @@ class CronScheduler {
         batchActivateContests,
         pipelineErrors,
       );
+      await this.executeWithErrorHandling("Lock Contests", batchLockContests, pipelineErrors);
       await this.executeWithErrorHandling("Settle Contests", batchSettleContests, pipelineErrors);
       await this.executeWithErrorHandling(
         "Sync Referral Graph",

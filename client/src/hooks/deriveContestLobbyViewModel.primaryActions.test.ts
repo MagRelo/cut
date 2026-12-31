@@ -6,8 +6,9 @@ import { ContestState } from "../chain/contestState";
 import { contestFixtures } from "../test/fixtures/contestLobby";
 
 describe("contract-aligned primary helpers", () => {
-  it("add = OPEN only; remove = OPEN | CANCELLED", () => {
+  it("add = OPEN or ACTIVE; remove = OPEN | CANCELLED", () => {
     expect(canAddPrimaryPosition("OPEN")).toBe(true);
+    expect(canAddPrimaryPosition("ACTIVE")).toBe(true);
     expect(canAddPrimaryPosition("CANCELLED")).toBe(false);
     expect(canRemovePrimaryPosition("OPEN")).toBe(true);
     expect(canRemovePrimaryPosition("CANCELLED")).toBe(true);
@@ -32,7 +33,7 @@ describe("lobby follows join status", () => {
     const surfaces = readContestSurfaces("ACTIVE");
     expect(vm.phase).toBe("live");
     expect(vm.primary.mode).toBe("liveTimeline");
-    expect(vm.layout.showLineupsTab).toBe(false);
+    expect(vm.layout.showLineupsTab).toBe(true);
     expect(vm.layout.showPredictionsTab).toBe(true);
     expect(surfaces.timelineEnabled).toBe(true);
     expect(surfaces.lobbyPhase).toBe("live");

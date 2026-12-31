@@ -13,9 +13,16 @@ export type LineupEditBlock =
   | { code: "contest_not_editable"; contestId: string; contestStatus: string };
 
 /**
- * Contest-scoped lineup create/edit tracks the join window (OPEN only).
+ * Entered contest lineups stay editable only while the contest is OPEN.
  */
 export function contestAllowsLineupEdits(status: string): boolean {
+  return status === "OPEN";
+}
+
+/**
+ * Unentered contest drafts follow the join window (OPEN or ACTIVE).
+ */
+export function contestAllowsLineupCreate(status: string): boolean {
   return canAddPrimaryPosition(status as ContestStatus);
 }
 
@@ -33,9 +40,9 @@ export async function getEventEditBlock(
   return null;
 }
 
-/** Contest-scoped edits: contest OPEN only (prefer on-chain state). No event gate. */
-export async function getContestEditBlock(
+async function contestStatusBlock(
   contestId: string,
+  allowed: (status: string) => boolean,
 ): Promise<LineupEditBlock | null> {
   const contest = await prisma.contest.findUnique({
     where: { id: contestId },
@@ -52,7 +59,7 @@ export async function getContestEditBlock(
   }
 
   const status = await resolveContestStatus(contest);
-  if (!contestAllowsLineupEdits(status)) {
+  if (!allowed(status)) {
     return {
       code: "contest_not_editable",
       contestId: contest.id,
@@ -61,6 +68,20 @@ export async function getContestEditBlock(
   }
 
   return null;
+}
+
+/** Contest-scoped entered-lineup edits: contest OPEN only (prefer on-chain state). */
+export async function getContestEditBlock(
+  contestId: string,
+): Promise<LineupEditBlock | null> {
+  return contestStatusBlock(contestId, contestAllowsLineupEdits);
+}
+
+/** Contest-scoped create / unentered draft: join window OPEN or ACTIVE. */
+export async function getContestCreateBlock(
+  contestId: string,
+): Promise<LineupEditBlock | null> {
+  return contestStatusBlock(contestId, contestAllowsLineupCreate);
 }
 
 export async function getLineupEditBlock(
@@ -91,34 +112,26 @@ export async function getLineupEditBlock(
   const contestScoped =
     Boolean(lineup.contestId) || lineup.contestLineups.length > 0;
 
-  // Contest-scoped lineups follow contest OPEN (on-chain preferred), not event status.
+  // Entered lineups freeze once the contest leaves OPEN or the event starts
+  // (covers the brief window after an empty paid contest receives its first live entry).
+  // Unentered drafts stay editable through the join window.
   if (contestScoped) {
-    for (const entry of lineup.contestLineups) {
-      const status = await resolveContestStatus(entry.contest);
-      if (!contestAllowsLineupEdits(status)) {
-        return {
-          code: "contest_not_editable",
-          contestId: entry.contestId,
-          contestStatus: status,
-        };
-      }
-    }
-
-    if (lineup.contestId) {
-      const contest = await prisma.contest.findUnique({
-        where: { id: lineup.contestId },
-        select: { id: true, status: true, address: true, chainId: true },
-      });
-      if (contest) {
-        const status = await resolveContestStatus(contest);
+    if (lineup.contestLineups.length > 0) {
+      for (const entry of lineup.contestLineups) {
+        const status = await resolveContestStatus(entry.contest);
         if (!contestAllowsLineupEdits(status)) {
           return {
             code: "contest_not_editable",
-            contestId: contest.id,
+            contestId: entry.contestId,
             contestStatus: status,
           };
         }
       }
+      return getEventEditBlock(lineup.eventId, lineup.event.sportId);
+    }
+
+    if (lineup.contestId) {
+      return getContestCreateBlock(lineup.contestId);
     }
 
     return null;

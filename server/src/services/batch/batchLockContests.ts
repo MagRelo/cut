@@ -1,19 +1,36 @@
 /**
- * Batch lock contests (admin trigger or CLI: `npm run service:batch-lock-contests`)
+ * Batch lock contests for cron, admin, or CLI.
  *
- * Finds all ACTIVE contests on supported chains, then calls `lockContest` for each.
- * No day-of-week or tournament-round filter; `lockContest` still requires on-chain ACTIVE.
+ * Inspects OPEN and ACTIVE contests. When the sport says the entry window is closed:
+ * cancel empty contests, otherwise lock (join and Winner Pool close together).
  */
 
 import { prisma } from "../../lib/prisma.js";
+import { requireSportModule } from "../../sports/registry.js";
+import { activateContest } from "../contest/activateContest.js";
+import { cancelContest } from "../contest/cancelContest.js";
 import { lockContest } from "../contest/lockContest.js";
-import { type BatchOperationResult } from "../shared/types.js";
+import { type BatchOperationResult, type OperationResult } from "../shared/types.js";
+
+export const NO_ENTRIES_AT_LOCK_REASON = "No entries when contest entry closed";
+
+async function contestShouldLock(contest: {
+  eventId: string;
+  event: { sportId: string };
+}): Promise<boolean> {
+  const sportModule = requireSportModule(contest.event.sportId);
+  if (sportModule.shouldLockContest) {
+    return sportModule.shouldLockContest(contest.eventId);
+  }
+  const eventStatus = await sportModule.getEventStatus(contest.eventId);
+  return sportModule.shouldSettleContest(eventStatus);
+}
 
 export async function batchLockContests(): Promise<BatchOperationResult> {
   try {
-    const contests = await prisma.contest.findMany({
+    const openOrActive = await prisma.contest.findMany({
       where: {
-        status: "ACTIVE",
+        status: { in: ["OPEN", "ACTIVE"] },
         chainId: {
           in: [8453, 84532],
         },
@@ -21,9 +38,20 @@ export async function batchLockContests(): Promise<BatchOperationResult> {
       select: {
         id: true,
         name: true,
+        status: true,
         chainId: true,
+        eventId: true,
+        event: { select: { sportId: true } },
+        _count: { select: { contestLineups: true } },
       },
     });
+
+    const contests = [];
+    for (const contest of openOrActive) {
+      if (await contestShouldLock(contest)) {
+        contests.push(contest);
+      }
+    }
 
     if (contests.length === 0) {
       return {
@@ -34,9 +62,21 @@ export async function batchLockContests(): Promise<BatchOperationResult> {
       };
     }
 
-    const results = [];
+    const results: OperationResult[] = [];
     for (const contest of contests) {
-      const result = await lockContest(contest.id);
+      let result: OperationResult;
+      if (contest._count.contestLineups === 0) {
+        result = await cancelContest(contest.id, NO_ENTRIES_AT_LOCK_REASON);
+      } else {
+        if (contest.status === "OPEN") {
+          const activated = await activateContest(contest.id);
+          if (!activated.success) {
+            results.push(activated);
+            continue;
+          }
+        }
+        result = await lockContest(contest.id);
+      }
       results.push(result);
 
       if (result.success) {

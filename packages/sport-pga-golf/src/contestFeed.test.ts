@@ -644,13 +644,12 @@ describe("computeContestFeedDelta + classifyContestFeedStories", () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       kind: "hole",
-      cause: "self",
       label: "eagle",
       previousLeaderboardPosition: "T5",
       leaderboardPosition: "T2",
       previousBonus: 0,
-      bonus: 5,
-      bonusDelta: 5,
+      bonus: 0,
+      bonusDelta: 0,
     });
 
     const pack = buildContestFeedFactPack(
@@ -669,13 +668,13 @@ describe("computeContestFeedDelta + classifyContestFeedStories", () => {
     expect(pack.storyType).toBe("score_swing");
     if (pack.storyType !== "score_swing") return;
     expect(pack).not.toHaveProperty("race");
-    expect(pack.events[0]?.bonusDelta).toBe(5);
+    expect(pack.events[0]?.bonusDelta).toBe(0);
     expect(pack.impacts.some((impact) => impact.displayName === "Noodles")).toBe(
       true,
     );
   });
 
-  it("emits bonus_only field events when bonus moves without a new outsize hole", () => {
+  it("does not emit bonus_only field events when position bonuses are off", () => {
     const players = [
       contestPlayer({
         scoreData: scoreData(
@@ -698,16 +697,16 @@ describe("computeContestFeedDelta + classifyContestFeedStories", () => {
     ]);
 
     const events = collectScoreSwingEvents(players, previousHoleState, []);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      kind: "bonus_only",
-      cause: "field",
-      previousBonus: 10,
-      bonus: 5,
-      bonusDelta: -5,
-      previousLeaderboardPosition: "1",
-      leaderboardPosition: "T2",
-    });
+    expect(events).toHaveLength(0);
+
+    // Even a pre-deploy persisted lastHoleState with non-zero bonus must not emit a bonus_only swing.
+    const legacyPriorState = {
+      g1: {
+        ...previousHoleState.g1!,
+        bonus: 10,
+      },
+    };
+    expect(collectScoreSwingEvents(players, legacyPriorState, [])).toHaveLength(0);
 
     const candidates = classifyContestFeedStories(context(), context(), {
       nowMs: Date.parse("2026-07-19T04:00:00.000Z"),
@@ -725,9 +724,9 @@ describe("computeContestFeedDelta + classifyContestFeedStories", () => {
       ],
       maxPerPass: 1,
     });
-    expect(candidates).toHaveLength(1);
-    expect(candidates[0]?.storyType).toBe("score_swing");
-    expect(candidates[0]?.reason).toContain("board/bonus");
+    expect(candidates.every((candidate) => candidate.storyType !== "score_swing")).toBe(
+      true,
+    );
   });
 
   it("ignores cosmetic place changes with zero bonus delta", () => {

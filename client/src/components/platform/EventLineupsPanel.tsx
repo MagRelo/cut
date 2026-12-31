@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "../common/Button";
-import { canAddPrimaryPosition, type Contest } from "../../types/contest";
+import { type Contest } from "../../types/contest";
 import type { AuthUser } from "../../contexts/AuthContext";
 import type { ContestLineup, PlatformLineupListItem } from "../../types/lineup";
 import { useAuth } from "../../contexts/AuthContext";
@@ -11,6 +11,11 @@ import { useSportRosterRules } from "../../hooks/useSportRosterRules";
 import { eventDisplayNameFromMetadata } from "../../lib/eventMetadata";
 import { eventStatusForSport } from "../../sports/eventPresentation";
 import { readContestSurfaces } from "../../lib/contestSurfaces";
+import {
+  CONTEST_LINEUP_CAP,
+  canEditEnteredLineupForContest,
+  canEditLineupForContest,
+} from "../../lib/lineupEditable";
 import { ErrorMessage } from "../common/ErrorMessage";
 import { PageSection } from "../layout/PageSection";
 import { SignInPrompt } from "../auth/SignInPrompt";
@@ -94,7 +99,6 @@ export const EventLineupsPanel: React.FC<EventLineupsPanelProps> = ({
       readContestSurfaces(contest.status, contestStateOnChain),
     [contest.status, contestStateOnChain],
   );
-  const isLineupEditable = canAddPrimaryPosition(contestSurfaces.joinStatus);
   const displayEventName = useMemo(
     () => eventDisplayNameFromMetadata(eventMetadata),
     [eventMetadata],
@@ -104,12 +108,22 @@ export const EventLineupsPanel: React.FC<EventLineupsPanelProps> = ({
     () => lineupsForContestPanel(lineups, contest.id),
     [lineups, contest.id],
   );
+  const enteredCount = listItems.filter((row) =>
+    row.contestLineups.some((entry) => entry.contestId === contest.id),
+  ).length;
+  const joinWindowOpen = canEditLineupForContest(contest.status, contestStateOnChain);
+  const canCreateLineup = joinWindowOpen && enteredCount < CONTEST_LINEUP_CAP;
+  const enteredCardsEditable = canEditEnteredLineupForContest(
+    contest.status,
+    contestStateOnChain,
+    eventStatus,
+  );
   const copyableLineups = useMemo(
     () => lineupsCopyableIntoContest(lineups, contest.id),
     [lineups, contest.id],
   );
   const hasLineups = listItems.length > 0;
-  const showCreatePanel = isLineupEditable && !isAuthLoading && !isLineupsLoading;
+  const showCreatePanel = canCreateLineup && !isAuthLoading && !isLineupsLoading;
   const isCreateBusy = isCreating || copyingLineupId !== null;
 
   const handleCreateLineup = () => {
@@ -251,11 +265,14 @@ export const EventLineupsPanel: React.FC<EventLineupsPanelProps> = ({
   return (
     <div className="space-y-4">
       {createError ? <ErrorMessage message={createError} /> : null}
-      {entryError && !hasLineups ? <ErrorMessage message={entryError} /> : null}
+      {entryError ? <ErrorMessage message={entryError} /> : null}
 
       {hasLineups ? (
         <div className="space-y-4">
-          {listItems.map((row) => (
+          {listItems.map((row) => {
+            const entered = row.contestLineups.some((entry) => entry.contestId === contest.id);
+            const cardEditable = entered ? enteredCardsEditable : joinWindowOpen;
+            return (
             <div
               key={row.id}
               className="overflow-hidden rounded-sm border border-slate-300 shadow-md"
@@ -263,12 +280,13 @@ export const EventLineupsPanel: React.FC<EventLineupsPanelProps> = ({
               <LineupContestCard
                 lineup={contestLineupForCard(row, user, contest.id)}
                 contestId={contest.id}
-                isEditable={isLineupEditable}
+                isEditable={cardEditable}
+                isEntered={entered}
                 sportId={sportId}
                 eventId={eventId}
                 eventStatus={eventStatus}
                 eventMetadata={eventMetadata}
-                isEventEditable={isLineupEditable}
+                isEventEditable={cardEditable}
                 pickPopularity={contest.pickPopularity}
                 contestStatus={contest.status}
               />
@@ -279,7 +297,8 @@ export const EventLineupsPanel: React.FC<EventLineupsPanelProps> = ({
                 contestStateOnChain={contestStateOnChain}
               />
             </div>
-          ))}
+            );
+          })}
           {createLineupPanel}
         </div>
       ) : (
@@ -299,7 +318,7 @@ export const EventLineupsPanel: React.FC<EventLineupsPanelProps> = ({
         saveError={createError}
       />
 
-      {!isLineupEditable && !hasLineups ? (
+      {!canCreateLineup && !hasLineups ? (
         <PageSection>
           <div className="mb-2 flex items-center gap-2">
             <span className="text-lg text-gray-600">🏌️</span>

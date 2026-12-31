@@ -22,6 +22,7 @@ type LineupForTiebreak = {
   id: string;
   entryId?: string | null;
   score: number | null;
+  rankedPph?: number | null;
   createdAt: Date;
   lineup: { prediction: unknown };
 };
@@ -45,6 +46,7 @@ export function enrichDetailedResultsTiebreakers(
     lineups.map((lineup) => ({
       entryId: contestLineupEntryKey(lineup),
       score: lineup.score,
+      rankScore: lineup.rankedPph ?? lineup.score,
       prediction: lineup.lineup.prediction,
       createdAt: lineup.createdAt,
     })),

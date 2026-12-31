@@ -8,7 +8,7 @@ import { resolveContestStatus } from "../utils/resolveContestStatus.js";
 
 /**
  * Sync DB join/leave with ContestController (not event status).
- * POST → addPrimaryPosition (OPEN)
+ * POST → addPrimaryPosition (OPEN | ACTIVE)
  * DELETE → removePrimaryPosition (OPEN | CANCELLED)
  */
 export const requireContestPrimaryActionsUnlocked = async (
@@ -43,7 +43,7 @@ export const requireContestPrimaryActionsUnlocked = async (
           error: "Contest primary actions are locked",
           message: isLeave
             ? "Cannot leave contest. Contest must be OPEN or CANCELLED."
-            : "Cannot join contest. Contest must be in OPEN status.",
+            : "Cannot join contest. Contest must be OPEN or ACTIVE.",
           contestStatus: status,
         },
         403,

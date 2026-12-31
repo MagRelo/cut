@@ -27,6 +27,8 @@ export interface ParticipantDetailProps {
   rowTrailing?: "scorecard" | "share";
   onShare?: () => void;
   eventMetadata?: unknown;
+  /** Contest lineup join time; shown on the golf scorecard only. */
+  scoringStartedAt?: string | Date | null;
 }
 
 /** Default hero tint over event header / contest group backgrounds. */

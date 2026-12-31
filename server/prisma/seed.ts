@@ -33,13 +33,13 @@ const PGA_GOLF_SCORING_RULES = {
 
 const TIE_BREAKER_LABEL = "Tie-Breaker";
 const TIE_BREAKER_DESCRIPTION =
-  "Your guess at how many championship points the winning lineup will score in a contest.";
+  "Your guess at the winning lineup's FORM in this contest.";
 
 const PGA_GOLF_PREDICTION_RULES = {
-  min: 1,
-  max: 250,
-  defaultRandomMin: 95,
-  defaultRandomMax: 145,
+  min: 0,
+  max: 200,
+  defaultRandomMin: 65,
+  defaultRandomMax: 100,
   label: TIE_BREAKER_LABEL,
   description: TIE_BREAKER_DESCRIPTION,
 };

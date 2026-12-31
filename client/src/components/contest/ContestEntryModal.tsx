@@ -157,6 +157,7 @@ export const ContestEntryModal: React.FC<ContestEntryModalProps> = ({
         sportId={sportId}
         status={status}
         eventMetadata={metadata}
+        scoringStartedAt={lineup?.createdAt}
       />
     </>
   );

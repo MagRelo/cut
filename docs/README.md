@@ -70,6 +70,8 @@ Production is **Base** (`8453`) with **canonical USDC**. Players add and withdra
 | [navigation-ia-discussion.md](internal/navigation-ia-discussion.md) | Multi-sport nav draft |
 | [drive-referrals.md](internal/drive-referrals.md) | Agent brief: register, then share `?ref=` invite URLs |
 | [effect-server-vision.md](internal/effect-server-vision.md) | **Future / not a spec** — Effect-TS server sketch |
+| [live-entry-pph.md](internal/live-entry-pph.md) | Live-entry golf contests scored on FORM |
+| [live-entry-form-announcement.md](internal/live-entry-form-announcement.md) | Launch announcement for live-entry FORM contests |
 
 ## Testing
 

@@ -1,4 +1,4 @@
-import { canAddPrimaryPosition, type ContestStatus } from "../types/contest";
+import { type ContestStatus } from "../types/contest";
 import type { ContestLobbyPhase } from "../types/contestLobby";
 import { contestStatusFromOnChainState, effectiveContestStatus } from "./lineupEditable";
 
@@ -21,7 +21,7 @@ export interface ContestSurfaces {
   joinStatus: ContestStatus;
   /** Phase for `joinStatus`. */
   lobbyPhase: ContestLobbyPhase;
-  /** Timeline loads when entry is closed. */
+  /** Timeline loads once the contest is live, locked, or settled. */
   timelineEnabled: boolean;
   /** Recorded payout. A settled contract is not enough. */
   claimsOpen: boolean;
@@ -41,7 +41,7 @@ export function readContestSurfaces(
   return {
     joinStatus,
     lobbyPhase: deriveContestLobbyPhase(joinStatus),
-    timelineEnabled: !canAddPrimaryPosition(joinStatus),
+    timelineEnabled: deriveContestLobbyPhase(joinStatus) !== "preRound",
     claimsOpen: dbStatus === "SETTLED",
     skew:
       chainStatus === undefined || chainStatus === dbStatus

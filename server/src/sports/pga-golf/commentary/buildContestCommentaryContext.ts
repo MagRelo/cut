@@ -1,7 +1,6 @@
 import {
   analyzeContestCommentary,
   PGA_GOLF_SPORT_ID,
-  scoreLineupFromTotals,
   type ContestCommentaryContext,
   type ContestCommentaryEntry,
   type ContestCommentaryParticipant,
@@ -19,7 +18,6 @@ import { loadGenericGolfScoringModel } from "../loadGenericScoringModel.js";
 import { lineupPicksInclude } from "../../../utils/prismaIncludes.js";
 import { commentaryEntriesFromLineups } from "../../../services/contest/commentaryEntriesFromLineups.js";
 import type { ContestCommentaryDiagnostics } from "../../../services/contest/commentaryDiagnostics.js";
-import { contestLineupEntryKey } from "../../../utils/hasOnchainEscrow.js";
 
 export type { ContestCommentaryDiagnostics };
 
@@ -204,39 +202,10 @@ export async function buildContestCommentaryContext(
     },
   });
 
-  const totalsById = new Map(
-    participants.map((participant) => [
-      participant.eventParticipantId,
-      participant.total,
-    ]),
-  );
-  const recomputedByEntry = new Map(
-    entries.map((entry) => [
-      entry.entryId,
-      scoreLineupFromTotals(
-        entry.eventParticipantIds,
-        totalsById,
-        pickRates,
-        popularity,
-      ),
-    ]),
-  );
-  const scoreDrift = contest.contestLineups.flatMap((lineup) => {
-    if (lineup.score == null) return [];
-    const entryId = contestLineupEntryKey(lineup);
-    const recomputed = recomputedByEntry.get(entryId);
-    if (recomputed == null || recomputed === lineup.score) return [];
-    return [{ entryId, persisted: lineup.score, recomputed }];
-  });
   const warnings: string[] = [];
   if (missingTotals.length > 0) {
     warnings.push(
       `${missingTotals.length} field participants have missing totals and were treated as 0.`,
-    );
-  }
-  if (scoreDrift.length > 0) {
-    warnings.push(
-      `${scoreDrift.length} lineup scores differ from persisted live scores; analysis used recomputed totals.`,
     );
   }
 
@@ -254,7 +223,7 @@ export async function buildContestCommentaryContext(
         holeSampleCount: calibration.holeSampleCount,
       },
       warnings,
-      scoreDrift,
+      scoreDrift: [],
     },
   };
 }

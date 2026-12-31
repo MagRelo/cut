@@ -198,6 +198,7 @@ export const GolfParticipantDetail: React.FC<ParticipantDetailProps> = ({
   rowTrailing = "share",
   onShare,
   eventMetadata,
+  scoringStartedAt,
 }) => {
   const golfMeta = parseGolfEventMetadata(eventMetadata);
   const currentPeriod = resolveTournamentRoundNumber(
@@ -246,7 +247,7 @@ export const GolfParticipantDetail: React.FC<ParticipantDetailProps> = ({
         ) : (
           <>
             <div
-              className="grid w-full grid-cols-[repeat(4,minmax(0,1fr))_repeat(2,minmax(0,1fr))] items-stretch divide-x divide-slate-300 border-t border-slate-300 bg-white"
+              className="grid w-full grid-cols-4 items-stretch divide-x divide-slate-300 border-t border-slate-300 bg-white"
               role="presentation"
             >
               {(
@@ -303,44 +304,13 @@ export const GolfParticipantDetail: React.FC<ParticipantDetailProps> = ({
                 );
               })}
 
-              <div className={`${STAT_CELL_OUTER} !bg-white text-center`}>
-                <div className={STAT_LABEL_STRIP_BASE}>
-                  <Label className="block !text-gray-500">CUT</Label>
-                </div>
-
-                <div
-                  className={`${STAT_VALUE_CLASS} ${
-                    tournamentData?.cut && tournamentData.cut > 0
-                      ? "font-bold text-green-700"
-                      : "font-medium text-gray-300"
-                  }`}
-                >
-                  {tournamentData?.cut && tournamentData.cut > 0 ? `+${tournamentData.cut}` : ""}
-                </div>
-              </div>
-
-              <div className={`${STAT_CELL_OUTER} !bg-white text-center`}>
-                <div className={STAT_LABEL_STRIP_BASE}>
-                  <Label className="block !text-gray-500">POS</Label>
-                </div>
-                <div
-                  className={`${STAT_VALUE_CLASS} ${
-                    tournamentData?.bonus && tournamentData.bonus > 0
-                      ? "font-bold text-green-700"
-                      : "font-medium text-gray-300"
-                  }`}
-                >
-                  {tournamentData?.bonus && tournamentData.bonus > 0
-                    ? `+${tournamentData.bonus}`
-                    : ""}
-                </div>
-              </div>
             </div>
 
             <div className="max-h-[min(50vh,22rem)] overflow-y-auto bg-white">
               <GolfParticipantScorecard
                 tournamentData={tournamentData}
                 selectedRound={selectedScorecardRound}
+                scoringStartedAt={scoringStartedAt}
               />
             </div>
           </>

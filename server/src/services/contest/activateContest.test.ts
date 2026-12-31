@@ -53,7 +53,7 @@ vi.mock("./cancelContest.js", () => ({
   cancelContest,
 }));
 
-import { activateContest, NO_ENTRIES_CANCEL_REASON } from "./activateContest.js";
+import { activateContest } from "./activateContest.js";
 import { ContestState } from "../shared/types.js";
 
 const event = { id: "event-1", sportId: "pga-golf" };
@@ -105,7 +105,7 @@ describe("activateContest", () => {
     expect(readContestState).not.toHaveBeenCalled();
   });
 
-  it("cancels an on-chain contest that has no entries once the event is live", async () => {
+  it("leaves an empty on-chain contest OPEN once the event is live", async () => {
     contestFindUnique.mockResolvedValue({
       id: "contest-paid",
       status: "OPEN",
@@ -115,18 +115,18 @@ describe("activateContest", () => {
       event,
       contestLineups: [],
     });
-    cancelContest.mockResolvedValue({ success: true, contestId: "contest-paid" });
 
-    await expect(activateContest("contest-paid")).resolves.toEqual({
-      success: true,
+    await expect(activateContest("contest-paid")).resolves.toMatchObject({
+      success: false,
       contestId: "contest-paid",
+      error: "Contest has no entries yet",
     });
-    expect(cancelContest).toHaveBeenCalledWith("contest-paid", NO_ENTRIES_CANCEL_REASON);
+    expect(cancelContest).not.toHaveBeenCalled();
     expect(activateContestWrite).not.toHaveBeenCalled();
     expect(contestUpdate).not.toHaveBeenCalled();
   });
 
-  it("cancels an empty on-chain contest when the event is already complete", async () => {
+  it("leaves an empty on-chain contest OPEN when the event is already complete", async () => {
     getEventStatus.mockResolvedValue("COMPLETE");
     contestFindUnique.mockResolvedValue({
       id: "contest-paid",
@@ -137,13 +137,12 @@ describe("activateContest", () => {
       event,
       contestLineups: [],
     });
-    cancelContest.mockResolvedValue({ success: true, contestId: "contest-paid" });
 
-    await expect(activateContest("contest-paid")).resolves.toEqual({
-      success: true,
+    await expect(activateContest("contest-paid")).resolves.toMatchObject({
+      success: false,
       contestId: "contest-paid",
     });
-    expect(cancelContest).toHaveBeenCalledWith("contest-paid", NO_ENTRIES_CANCEL_REASON);
+    expect(cancelContest).not.toHaveBeenCalled();
     expect(activateContestWrite).not.toHaveBeenCalled();
   });
 

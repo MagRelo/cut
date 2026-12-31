@@ -174,6 +174,7 @@ function calculatePayouts(
     validLineups.map((lineup) => ({
       entryId: lineup.entryId!,
       score: lineup.score,
+      rankScore: lineup.rankedPph ?? lineup.score,
       prediction: lineup.lineup.prediction,
       createdAt: lineup.createdAt,
     })),

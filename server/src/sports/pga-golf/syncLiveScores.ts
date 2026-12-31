@@ -48,13 +48,13 @@ function scoreDataFromPayload(
     existing && typeof existing === "object" && !Array.isArray(existing)
       ? { ...(existing as Record<string, unknown>) }
       : {};
+  delete prior.cut;
+  delete prior.bonus;
 
   return {
     ...prior,
     leaderboardPosition: payload.leaderboardPosition,
     leaderboardTotal: payload.leaderboardTotal,
-    cut: payload.cut,
-    bonus: payload.bonus,
     stableford: payload.stableford,
     r1: payload.r1,
     r2: payload.r2,
@@ -73,8 +73,6 @@ function liveScoreFingerprint(
     total,
     leaderboardPosition: scoreData.leaderboardPosition ?? null,
     leaderboardTotal: scoreData.leaderboardTotal ?? null,
-    cut: scoreData.cut ?? null,
-    bonus: scoreData.bonus ?? null,
     stableford: scoreData.stableford ?? null,
     r1: scoreData.r1 ?? null,
     r2: scoreData.r2 ?? null,

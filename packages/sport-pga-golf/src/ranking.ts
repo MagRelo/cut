@@ -19,8 +19,8 @@ export function rankGolfEntries(entries: LineupEntryInput[]): RankedEntry[] {
   const contestWinningScore = getContestWinningScore(entries);
 
   const sorted = [...entries].sort((a, b) => {
-    const scoreA = a.score ?? 0;
-    const scoreB = b.score ?? 0;
+    const scoreA = a.rankScore ?? a.score ?? 0;
+    const scoreB = b.rankScore ?? b.score ?? 0;
     if (scoreB !== scoreA) {
       return scoreB - scoreA;
     }

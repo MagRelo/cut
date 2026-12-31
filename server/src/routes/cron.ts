@@ -9,6 +9,7 @@ const PIPELINE_STEPS = [
   "maybePromotePreparedGolfEvent (COMPLETE golf → prepared next event)",
   "getActiveEvents → runSportEventPipeline per active event (incl. golf afterLiveScoreSync classify/enqueue)",
   "batchActivateContests",
+  "batchLockContests",
   "batchSettleContests",
   "batchSyncReferralGraph",
   "flushPendingContestAnnouncementEmails",

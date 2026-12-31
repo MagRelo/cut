@@ -563,15 +563,12 @@ function boardDeltaFromPrior(
   "previousLeaderboardPosition" | "leaderboardPosition" | "previousBonus" | "bonus" | "bonusDelta"
 > {
   const current = readScoreDataBoardState(scoreData);
-  const hasPriorBoard = typeof prior.bonus === "number";
-  const previousBonus = hasPriorBoard ? prior.bonus! : null;
-  const previousLeaderboardPosition = hasPriorBoard ? (prior.leaderboardPosition ?? null) : null;
   return {
-    previousLeaderboardPosition,
+    previousLeaderboardPosition: prior.leaderboardPosition ?? null,
     leaderboardPosition: current.leaderboardPosition,
-    previousBonus,
-    bonus: current.bonus,
-    bonusDelta: previousBonus != null ? current.bonus - previousBonus : 0,
+    previousBonus: 0,
+    bonus: 0,
+    bonusDelta: 0,
   };
 }
 

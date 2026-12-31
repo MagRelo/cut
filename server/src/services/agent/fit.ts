@@ -1,3 +1,5 @@
+import { CONTEST_LINEUP_CAP } from "../contest/recordContestEntry.js";
+
 export type ScoutFit = "league" | "affordable" | "open" | "field-ready";
 
 export type ScoutBlockReason = "already-entered" | "field-empty" | "balance";
@@ -24,11 +26,11 @@ export type ScoutInput = {
   predictionRange: { min: number; max: number };
   fieldCount: number;
   alreadyEntered: boolean;
+  entryCount: number;
   event: ScoutEvent;
 };
 
-export type ScoutContest = Omit<ScoutInput, "alreadyEntered"> & {
-  alreadyEntered: false;
+export type ScoutContest = ScoutInput & {
   fit: ScoutFit[];
 };
 
@@ -71,10 +73,9 @@ function ended(iso: string | null, now: number): boolean {
   return Number.isFinite(time) && time <= now;
 }
 
-/** Still a choice: open, event not started, and the contest end time is ahead. */
+/** Still a choice: join window open, under the lineup cap, and the contest end time is ahead. */
 export function scoutStillOpen(row: ScoutInput, now: Date): boolean {
-  if (row.status !== "OPEN") return false;
-  if (row.event.status !== "SCHEDULED") return false;
+  if (row.status !== "OPEN" && row.status !== "ACTIVE") return false;
   const at = now.getTime();
   if (ended(row.endTime, at) || ended(row.event.end, at)) return false;
   return true;
@@ -99,7 +100,7 @@ export function classifyScout(
       name: row.name,
       primaryDeposit: row.primaryDeposit,
     };
-    if (row.alreadyEntered) {
+    if (row.entryCount >= CONTEST_LINEUP_CAP) {
       blocked.push({ ...blockedRow, reason: "already-entered" });
       continue;
     }
@@ -115,10 +116,8 @@ export function classifyScout(
       blocked.push({ ...blockedRow, reason: "balance" });
       continue;
     }
-    const { alreadyEntered: _alreadyEntered, ...rest } = row;
     contests.push({
-      ...rest,
-      alreadyEntered: false,
+      ...row,
       fit: fitFor(row, options.balanceUsdc),
     });
   }

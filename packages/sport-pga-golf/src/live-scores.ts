@@ -18,8 +18,6 @@ export interface GolfRoundScoreUpdate {
 export interface GolfParticipantScoreUpdate {
   leaderboardPosition: string | null;
   leaderboardTotal: string | null;
-  cut: number | null;
-  bonus: number | null;
   stableford: number | null;
   total: number | null;
   r1: GolfRoundScoreUpdate | null;
@@ -167,30 +165,16 @@ function buildRoundUpdate(
   };
 }
 
-export function positionBonus(position: string): number {
-  if (position === "1" || position === "T1") return 10;
-  if (position === "2" || position === "T2") return 5;
-  if (position === "3" || position === "T3") return 3;
-  return 0;
-}
-
-export function cutBonus(position: string, cutHasBeenMade: boolean): number {
-  const losePointPositions = ["CUT", "WD"] as const;
-  const valid = !losePointPositions.includes(position as (typeof losePointPositions)[number]);
-  return cutHasBeenMade && valid ? 3 : 0;
-}
-
 /**
  * Combines leaderboard row + scorecard into the scoreData shape persisted on EventParticipant.
  */
 export function transformGolfParticipantScores(
   leaderboardRow: GolfLeaderboardRowInput,
   scorecardRaw: GolfScorecardInput | null,
-  allLeaderboardPlayers: GolfLeaderboardRowInput[],
+  _allLeaderboardPlayers: GolfLeaderboardRowInput[],
   currentPeriod: number,
 ): GolfParticipantScoreUpdate | null {
   const position = leaderboardRow.scoringData?.position ?? "";
-  const cutHasBeenMade = allLeaderboardPlayers.some((p) => p.scoringData?.position === "CUT");
 
   const leaderboardTotalRaw = leaderboardRow.scoringData?.total;
   const leaderboardTotal =
@@ -201,8 +185,6 @@ export function transformGolfParticipantScores(
   const update: GolfParticipantScoreUpdate = {
     leaderboardPosition: position || null,
     leaderboardTotal,
-    cut: cutBonus(position, cutHasBeenMade),
-    bonus: positionBonus(position),
     stableford: null,
     total: null,
     r1: null,
@@ -214,7 +196,7 @@ export function transformGolfParticipantScores(
 
   const roundScores = scorecardRaw?.roundScores;
   if (!roundScores?.length) {
-    update.total = (update.cut ?? 0) + (update.bonus ?? 0);
+    update.total = 0;
     return update;
   }
 
@@ -232,7 +214,7 @@ export function transformGolfParticipantScores(
 
   const stablefordTotal = R1.total + R2.total + R3.total + R4.total;
   update.stableford = stablefordTotal;
-  update.total = (update.cut ?? 0) + (update.bonus ?? 0) + stablefordTotal;
+  update.total = stablefordTotal;
 
   return update;
 }

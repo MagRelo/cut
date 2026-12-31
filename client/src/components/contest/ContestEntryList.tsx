@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { type ContestLineup, type PickPopularityMap } from "../../types/lineup";
 import { ContestEntryModal } from "./ContestEntryModal";
 import { ReferralStakeIcon } from "./ReferralStakeIcon";
-import { canAddPrimaryPosition, type ContestStatus } from "../../types/contest";
+import { type ContestStatus } from "../../types/contest";
+import { deriveContestLobbyPhase } from "../../lib/contestLobby";
 import { useEventScope } from "../../contexts/EventScopeContext";
 import {
   candidatesFromContestLineup,
@@ -79,7 +80,8 @@ export const ContestEntryList = ({
   const { sportId, status } = useEventScope();
   const { sort } = useCandidateSort(sportId);
 
-  const primaryActionsLocked = entryListOpensModal ?? !canAddPrimaryPosition(contestStatus);
+  const primaryActionsLocked =
+    entryListOpensModal ?? deriveContestLobbyPhase(contestStatus) !== "preRound";
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedLineup, setSelectedLineup] = useState<ContestLineup | null>(null);
@@ -191,7 +193,7 @@ export const ContestEntryList = ({
                       {lineup.score || 0}
                     </div>
                     <div className="mt-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-gray-500">
-                      PTS
+                      FORM
                     </div>
                     {lineupPopularityBonus(lineup) > 0 && lineup.baseScore != null ? (
                       <div className="mt-1 text-[10px] font-medium tabular-nums text-gray-500">

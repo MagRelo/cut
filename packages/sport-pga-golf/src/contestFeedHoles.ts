@@ -1,6 +1,5 @@
 /** Completed-hole extraction and outsize-result helpers for contest feed stories. */
 
-import { positionBonus } from "./live-scores.js";
 
 export type ContestFeedHoleLabel =
   | "hole_in_one"
@@ -54,28 +53,15 @@ function scoreDataString(scoreData: unknown, key: string): string | null {
   return trimmed ? trimmed : null;
 }
 
-function scoreDataNumber(scoreData: unknown, key: string): number | null {
-  const value = asRecord(scoreData)?.[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 /**
- * Leaderboard position + position-bonus snapshot from scoreData.
- * Falls back to computing bonus from position when `bonus` is absent.
+ * Leaderboard position snapshot from scoreData. Position bonuses are off.
  */
 export function readScoreDataBoardState(scoreData: unknown): {
   leaderboardPosition: string | null;
   bonus: number;
 } {
   const leaderboardPosition = scoreDataString(scoreData, "leaderboardPosition");
-  const directBonus = scoreDataNumber(scoreData, "bonus");
-  if (directBonus != null) {
-    return { leaderboardPosition, bonus: directBonus };
-  }
-  return {
-    leaderboardPosition,
-    bonus: leaderboardPosition ? positionBonus(leaderboardPosition) : 0,
-  };
+  return { leaderboardPosition, bonus: 0 };
 }
 
 function roundHoles(

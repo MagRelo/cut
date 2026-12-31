@@ -54,14 +54,15 @@ Separate running flags skip a tick if that pipeline is still in progress.
      - `updateContestLineupsForEvent`
      - `afterLiveScoreSync` (golf: classify + enqueue feed jobs)
 4. **`batchActivateContests`** — `OPEN` → `ACTIVE` when the sport says the event is live
-5. **`batchSettleContests`** — `ACTIVE` / `LOCKED` → `SETTLED` when the event is complete
-6. **`batchSyncReferralGraph`** — push pending referral registrations on-chain
+5. **`batchLockContests`** — lock or cancel `OPEN`/`ACTIVE` contests when the sport says entry is closed
+6. **`batchSettleContests`** — `ACTIVE` / `LOCKED` → `SETTLED` when the event is complete
+7. **`batchSyncReferralGraph`** — push pending referral registrations on-chain
 
 Terminal on-chain states are `SETTLED` and `CANCELLED`. Permissionless `cancelExpired()` unlocks after `expiryTimestamp + SETTLEMENT_GRACE_PERIOD` (1 day) if the operator never settles.
 
 Better Stack heartbeat reports on the **score** pipeline only.
 
-**Not in cron:** `batchLockContests` (`ACTIVE` → `LOCKED`) — admin API or CLI only.
+`batchLockContests` also remains available as an admin API or CLI.
 
 ---
 

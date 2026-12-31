@@ -59,7 +59,7 @@ function formatShareBps(shareBps: number) {
 
 function formatPrimaryScore(row: OnchainPaymentView): string | null {
   if (row.score == null) return null;
-  return `${row.score} pts`;
+  return `${row.score} FORM`;
 }
 
 function formatPrimaryLineupLabel(row: OnchainPaymentView, isTied: boolean): string {

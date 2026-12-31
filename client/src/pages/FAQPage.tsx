@@ -96,17 +96,10 @@ export const FAQPage: React.FC = () => {
               <li>Bogey: -1 point</li>
               <li>Double bogey or worse: -3 points</li>
             </ul>
-          </div>
-
-          <div>
-            <h3 className="mb-2 text-lg font-semibold text-gray-900">Are there bonus points?</h3>
-            <p className="mb-2 text-gray-700">Yes. Players can earn bonus points:</p>
-            <ul className="list-disc space-y-1 pl-6 text-gray-700">
-              <li>Making the cut: +3 points</li>
-              <li>1st place finish: +10 points</li>
-              <li>2nd place finish: +5 points</li>
-              <li>3rd place finish: +3 points</li>
-            </ul>
+            <p className="mt-2 text-gray-700">
+              Contest standings rank FORM, the lineup’s points per hole after you enter. A
+              field-rate card prints 50.
+            </p>
           </div>
 
           <div>
@@ -132,12 +125,11 @@ export const FAQPage: React.FC = () => {
               </li>
               <li>
                 Set the <span className="font-medium">Tie-Breaker</span> at the bottom of the
-                Players tab. Your guess at how many championship points the winning lineup will
-                score in a contest (1–250). This is not PGA stroke count or course par.
+                Players tab. Your guess at the winning lineup&apos;s FORM in a contest (0–200).
               </li>
               <li>
-                When the tournament starts, lineups lock—you can no longer change slots or your
-                tie-breaker
+                Entered lineups stay editable until the tournament starts. After that they lock.
+                You can still build and enter another lineup while the contest is open for entry
               </li>
               <li>
                 Enter a lineup into one or more contests from its{" "}
@@ -145,8 +137,8 @@ export const FAQPage: React.FC = () => {
               </li>
             </ul>
             <p className="mt-2 text-gray-700">
-              New lineups get a random tie-breaker in the 125–175 range if you do not move the
-              slider. You can build multiple lineups per tournament; each has its own picks and
+              New lineups get a random tie-breaker in the 65–100 range if you do not move the
+              slider. You can enter up to five lineups in a contest; each has its own picks and
               tie-breaker.
             </p>
           </div>
@@ -180,10 +172,11 @@ export const FAQPage: React.FC = () => {
               </li>
               <li>Entry fees fund the contest prize pool paid to top finishers</li>
               <li>
-                You join with a lineup; your fantasy score is the sum of those four golfers&apos;
-                Stableford points
+                You can enter anytime until fewer than four golfers have 10 holes left. Pick golfers
+                with at least 10 holes left. A lineup scores holes finished after you enter. Highest
+                FORM wins.
               </li>
-              <li>Lineups lock when the tournament begins; you cannot join or leave after that</li>
+              <li>You cannot leave after the tournament starts</li>
               <li>
                 Optional Winner Pool wagers on which lineup wins are separate—see{" "}
                 <a href="#winner-pool" className="text-blue-600 hover:underline">
@@ -202,13 +195,12 @@ export const FAQPage: React.FC = () => {
             <p className="mb-2 text-gray-700">Standings use this order:</p>
             <ol className="list-decimal space-y-1 pl-6 text-gray-700">
               <li>
-                <span className="font-medium">Fantasy score</span> — higher total Stableford points
-                from your four golfers wins
+                <span className="font-medium">FORM</span> — higher FORM wins. FORM is Stableford
+                points per hole after you enter, ranked so a field-rate card prints 50
               </li>
               <li>
                 <span className="font-medium">Tie-Breaker</span> — if scores tie, the entry whose
-                tie-breaker guess is closest to that contest&apos;s actual winning lineup score
-                ranks higher (the highest fantasy score among all entries in that contest)
+                tie-breaker guess is closest to that contest&apos;s winning FORM ranks higher
               </li>
               <li>
                 <span className="font-medium">Entry time</span> — if still tied, the lineup entered
@@ -495,7 +487,7 @@ export const FAQPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="border border-slate-300 px-4 py-2 text-gray-700">
-                      Entries locked (no join/leave). Prediction market stays open (buy only).
+                      Leave closes. Join stays open. Winner Pool stays open (buy only).
                     </td>
                   </tr>
                   <tr>
@@ -503,7 +495,7 @@ export const FAQPage: React.FC = () => {
                       Varies
                     </td>
                     <td className="border border-slate-300 px-4 py-2 text-gray-700">
-                      Admin locks contest
+                      Late cutoff
                     </td>
                     <td className="border border-slate-300 px-4 py-2">
                       <span className="inline-block rounded bg-yellow-100 px-2 py-1 text-xs font-semibold text-yellow-800">
@@ -511,9 +503,8 @@ export const FAQPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="border border-slate-300 px-4 py-2 text-gray-700">
-                      An administrator manually moves the contest to LOCKED based on contest
-                      conditions (for example as the event nears a conclusion). All positions
-                      frozen; Winner Pool closed; awaiting final results.
+                      Join and the Winner Pool close when fewer than four golfers have 10 holes
+                      left. Awaiting final results.
                     </td>
                   </tr>
                   <tr className="bg-gray-50">
@@ -571,8 +562,6 @@ export const FAQPage: React.FC = () => {
                 <ul className="list-disc space-y-1 pl-6 text-gray-700">
                   <li>Join or leave the contest</li>
                   <li>Create and edit lineups</li>
-                  <li>Place wagers in the prediction market</li>
-                  <li>Adjust positions in the prediction market</li>
                 </ul>
               </div>
 
@@ -584,8 +573,8 @@ export const FAQPage: React.FC = () => {
                   Limited Market Access
                 </div>
                 <ul className="list-disc space-y-1 pl-6 text-gray-700">
-                  <li>Entries are locked (cannot join/leave)</li>
-                  <li>Lineups are locked (cannot edit)</li>
+                  <li>Join stays open. You cannot leave</li>
+                  <li>Entered lineups are locked. You can still build and enter a new lineup</li>
                   <li>Can place wagers (but cannot reduce exposure)</li>
                   <li>Tournament scores update in real-time</li>
                 </ul>
@@ -599,7 +588,7 @@ export const FAQPage: React.FC = () => {
                   All Wagers Frozen
                 </div>
                 <ul className="list-disc space-y-1 pl-6 text-gray-700">
-                  <li>Reached only when an admin locks the contest—not on a fixed clock</li>
+                  <li>Join closes when fewer than four golfers have 10 holes left</li>
                   <li>No changes allowed to any positions</li>
                   <li>Prediction market completely closed</li>
                   <li>Awaiting final tournament results</li>

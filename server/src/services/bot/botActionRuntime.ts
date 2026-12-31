@@ -13,6 +13,10 @@ import { getPublicClient } from "../shared/contractClient.js";
 import { invalidateContestLobby } from "../contests/getContestLobby.js";
 import type { BotActionDeps, BotDelegateRow, BotLineup } from "./executeBotAction.js";
 import { storedDelegateAddress } from "./quorumApproval.js";
+import {
+  checkContestJoinEligibility,
+  recordContestEntry,
+} from "../contest/recordContestEntry.js";
 
 const depositAbi = [
   {
@@ -175,16 +179,20 @@ export function createBotActionDeps(): BotActionDeps {
         select: { id: true },
       });
     },
+    countUserContestEntries: async (contestId, userId) => {
+      return prisma.contestLineup.count({ where: { contestId, userId } });
+    },
+    checkJoinEligibility: checkContestJoinEligibility,
     insertContestEntry: async (input) => {
-      await prisma.contestLineup.create({
-        data: {
-          contestId: input.contestId,
-          lineupId: input.lineupId,
-          userId: input.userId,
-          entryId: input.entryId,
-          status: "ACTIVE",
-        },
+      const recorded = await recordContestEntry({
+        contestId: input.contestId,
+        lineupId: input.lineupId,
+        userId: input.userId,
+        entryId: input.entryId,
       });
+      if (!recorded.ok) {
+        throw new Error(recorded.error);
+      }
       invalidateContestLobby({ id: input.contestId });
     },
     deleteContestEntry: async (contestId, lineupId, userId) => {

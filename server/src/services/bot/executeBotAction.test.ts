@@ -304,6 +304,24 @@ describe("executeBotAction", () => {
       expect.objectContaining({ userId: USER_ID, entryId: String(entryId) }),
     );
   });
+
+  it("rejects join before submitting a user operation when eligibility check fails", async () => {
+    const used = deps({
+      checkJoinEligibility: vi.fn(async () => ({
+        ok: false as const,
+        status: 400,
+        error: "Golfer has fewer than 10 holes left",
+      })),
+    });
+    const result = await executeBotAction(signedJoin(), used);
+    expect(result).toEqual({
+      ok: false,
+      status: 400,
+      error: "Golfer has fewer than 10 holes left",
+    });
+    expect(relayQuorumUserOp).not.toHaveBeenCalled();
+    expect(used.insertContestEntry).not.toHaveBeenCalled();
+  });
 });
 
 describe("client join", () => {

@@ -18,6 +18,8 @@ import {
   platformLineupPrediction,
 } from "../lib/lineupUtils";
 import { contestRouteKey, hasOnchainEscrow } from "../lib/hasOnchainEscrow";
+import { CONTEST_LINEUP_CAP } from "../lib/lineupEditable";
+import apiClient from "../utils/apiClient";
 import { useSportRosterRules } from "./useSportRosterRules";
 
 export function useContestLineupEntry(contest: Contest) {
@@ -189,6 +191,12 @@ export function useContestLineupEntry(contest: Contest) {
       );
       return;
     }
+    if (enteredLineupsMap.size >= CONTEST_LINEUP_CAP) {
+      setValidationError(
+        `You can enter at most ${CONTEST_LINEUP_CAP} lineups in this contest`,
+      );
+      return;
+    }
     setValidationError(null);
     setSubmissionError(null);
 
@@ -229,6 +237,15 @@ export function useContestLineupEntry(contest: Contest) {
 
     if (!balanceAddress || !contest.address || !contestPaymentToken) {
       setSubmissionError("Wallet not connected");
+      return;
+    }
+
+    try {
+      await apiClient.post(`/contests/${contest.id}/entries/check`, { lineupId });
+    } catch (error) {
+      setValidationError(
+        error instanceof Error ? error.message : "This lineup cannot enter the contest",
+      );
       return;
     }
 

@@ -38,6 +38,10 @@ import type { SerializedUserOp } from "../services/bot/submitSessionKeyUserOp.js
 import { resolveContestDbId } from "../utils/contestRouteParam.js";
 import { hasOnchainEscrow } from "../utils/hasOnchainEscrow.js";
 import { cloneLineup } from "../services/lineups/cloneLineup.js";
+import {
+  checkContestJoinEligibility,
+  recordContestEntry,
+} from "../services/contest/recordContestEntry.js";
 import { verifyPrimaryEntryOwner } from "../services/contest/verifyPrimaryEntryOwner.js";
 import {
   isReplaySecondaryBuy,
@@ -722,15 +726,15 @@ async function joinContestEntry(c: Context) {
         }
       }
 
-      await prisma.contestLineup.create({
-        data: {
-          contestId,
-          lineupId: resolvedLineupId,
-          userId: user.userId,
-          entryId,
-          status: "ACTIVE",
-        },
+      const recorded = await recordContestEntry({
+        contestId,
+        lineupId: resolvedLineupId,
+        userId: user.userId,
+        entryId,
       });
+      if (!recorded.ok) {
+        return c.json({ error: recorded.error }, recorded.status);
+      }
 
       invalidateContestLobby(contestCheck);
       return await contestLobbyResponse(c, contestId, { skipCache: true, status: 201 });
@@ -739,6 +743,74 @@ async function joinContestEntry(c: Context) {
       return c.json({ error: "Failed to add lineup to contest" }, 500);
     }
 }
+
+contestRouter.post(
+  "/:id/entries/check",
+  requireContestPrimaryActionsUnlocked,
+  requireAuth,
+  async (c) => {
+    try {
+      const user = c.get("user");
+      const contestId = c.req.param("id");
+      const body = await c.req.json().catch(() => null);
+      const lineupId = typeof body?.lineupId === "string" ? body.lineupId : "";
+      if (!lineupId) {
+        return c.json({ error: "Lineup ID is required" }, 400);
+      }
+
+      const lineup = await prisma.lineup.findFirst({
+        where: { id: lineupId, userId: user.userId },
+        select: { id: true, prediction: true },
+      });
+      if (!lineup) {
+        return c.json({ error: "Lineup not found or does not belong to you" }, 404);
+      }
+
+      const participantIds = await getParticipantIdsFromLineup(lineup.id);
+      if (!hasMinimumPlayers(participantIds)) {
+        return c.json({ error: "Lineup must have at least 1 player" }, 400);
+      }
+
+      const isDuplicate = await isDuplicateInContest(
+        user.userId,
+        contestId,
+        participantIds,
+        predictionNumericValue(lineup.prediction),
+      );
+      if (isDuplicate) {
+        return c.json(
+          {
+            error:
+              "You already have a lineup with these players and winning score prediction in this contest",
+          },
+          400,
+        );
+      }
+
+      const existingLineup = await prisma.contestLineup.findFirst({
+        where: { contestId, lineupId: lineup.id },
+        select: { id: true },
+      });
+      if (existingLineup) {
+        return c.json({ error: "This lineup has already been added to this contest" }, 400);
+      }
+
+      const eligibility = await checkContestJoinEligibility({
+        contestId,
+        lineupId: lineup.id,
+        userId: user.userId,
+      });
+      if (!eligibility.ok) {
+        return c.json({ error: eligibility.error }, eligibility.status);
+      }
+
+      return c.json({ ok: true });
+    } catch (error) {
+      console.error("Error checking contest join eligibility:", error);
+      return c.json({ error: "Failed to check contest eligibility" }, 500);
+    }
+  },
+);
 
 contestRouter.post(
   "/:id/lineups",
